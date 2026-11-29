@@ -2,14 +2,13 @@ import React from "react";
 import { ArrowRight, Film, Image as ImageIcon, Lock } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { NbBadge, NbCard, NbCardHead, NbLinkButton } from "@/components/ui";
+import { StartFlowButton } from "./StartFlowButton";
 
 export interface LandingContentProps {
   isAuthenticated?: boolean;
 }
 
 export function LandingContent({ isAuthenticated = false }: LandingContentProps) {
-  const startHref = isAuthenticated ? "/editor" : "/login";
-
   return (
     <AppShell
       navItems={[
@@ -23,9 +22,13 @@ export function LandingContent({ isAuthenticated = false }: LandingContentProps)
           <NbLinkButton href="/register" variant="green" size="sm">
             Daftar
           </NbLinkButton>
-          <NbLinkButton href={startHref} variant="primary" size="sm">
+          <StartFlowButton
+            initialAuthenticated={isAuthenticated}
+            variant="primary"
+            size="sm"
+          >
             Mulai
-          </NbLinkButton>
+          </StartFlowButton>
         </>
       }
       footerLinks={[
@@ -50,10 +53,14 @@ export function LandingContent({ isAuthenticated = false }: LandingContentProps)
             tambahan.
           </p>
           <div className="nb-row">
-            <NbLinkButton href={startHref} variant="primary" size="lg">
+            <StartFlowButton
+              initialAuthenticated={isAuthenticated}
+              variant="primary"
+              size="lg"
+            >
               <ArrowRight size={20} strokeWidth={2.5} aria-hidden="true" />
               <span>Mulai</span>
-            </NbLinkButton>
+            </StartFlowButton>
             <NbLinkButton href="/editor?guest=1" variant="blue" size="lg">
               Coba Mode Tamu
             </NbLinkButton>

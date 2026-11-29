@@ -117,6 +117,11 @@ export function WatermarkControlsPanel({
                     type="button"
                     variant={isSelected ? "green" : "white"}
                     size="sm"
+                    aria-label={
+                      isSelected
+                        ? `Preset aktif ${preset.name}`
+                        : `Pakai preset ${preset.name}`
+                    }
                     onClick={() => onSelectPreset(preset.id)}
                   >
                     {isSelected ? "Aktif" : "Pakai"}

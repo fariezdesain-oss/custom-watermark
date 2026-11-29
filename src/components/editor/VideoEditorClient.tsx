@@ -33,12 +33,14 @@ import {
   WatermarkControlsPanel,
   type EditorPresetSummary,
 } from "./WatermarkControlsPanel";
+import { useEditorPresets } from "./useEditorPresets";
 
 export interface VideoEditorClientProps {
   isAuthenticated: boolean;
   initialGuestMode?: boolean;
   initialConfig?: WatermarkConfig;
   initialPresets?: EditorPresetSummary[];
+  initialPresetId?: string;
   engineOverride?: FfmpegVideoEngine;
   readMetadataOverride?: (file: File) => Promise<{
     fileSizeBytes: number;
@@ -65,6 +67,7 @@ export function VideoEditorClient({
   initialGuestMode = false,
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   initialPresets = [],
+  initialPresetId,
   engineOverride,
   readMetadataOverride,
 }: VideoEditorClientProps) {
@@ -91,11 +94,6 @@ export function VideoEditorClient({
     height: 80,
   });
 
-  const [presets] = useState<EditorPresetSummary[]>(initialPresets);
-  const [activePresetId, setActivePresetId] = useState<string | null>(
-    initialPresets.find((p) => p.is_default)?.id ?? null
-  );
-
   const [renderState, setRenderState] = useState<
     "idle" | "loading" | "error" | "success"
   >("idle");
@@ -110,6 +108,34 @@ export function VideoEditorClient({
   const [savePresetOpen, setSavePresetOpen] = useState(false);
   const [presetNameInput, setPresetNameInput] = useState("");
   const [presetAsDefault, setPresetAsDefault] = useState(false);
+
+  const {
+    presets,
+    activePresetId,
+    setActivePresetId,
+    savingPreset,
+    selectPreset,
+    makeActivePresetDefault,
+    saveCurrentAsPreset,
+  } = useEditorPresets({
+    isGuest,
+    initialPresets,
+    initialPresetId,
+    onApplyWatermark: ({ blob, dims, label }) => {
+      const nextUrl = URL.createObjectURL(blob);
+      setWatermarkUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return nextUrl;
+      });
+      setWatermarkFile(blob);
+      setWatermarkLabel(label);
+      setWatermarkDim(dims);
+    },
+    onStatusChange: (nextState, message) => {
+      setRenderState(nextState);
+      setRenderMessage(message);
+    },
+  });
 
   useEffect(() => {
     return () => {
@@ -192,35 +218,6 @@ export function VideoEditorClient({
     } catch {
       setRenderState("error");
       setRenderMessage("Gagal membaca file Watermark Custom.");
-    }
-  };
-
-  const handleSelectPreset = async (presetId: string) => {
-    const preset = presets.find((p) => p.id === presetId);
-    if (!preset?.preview_url) {
-      setActivePresetId(presetId);
-      return;
-    }
-    setRenderState("loading");
-    setRenderMessage(`Memuat preset "${preset.name}"...`);
-    try {
-      const res = await fetch(preset.preview_url);
-      const blob = await res.blob();
-      const dims = await readImageDimensions(blob);
-      const nextUrl = URL.createObjectURL(blob);
-      setWatermarkUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return nextUrl;
-      });
-      setWatermarkFile(blob);
-      setWatermarkLabel(preset.name);
-      setWatermarkDim(dims);
-      setActivePresetId(preset.id);
-      setRenderState("idle");
-      setRenderMessage("");
-    } catch {
-      setRenderState("error");
-      setRenderMessage("Gagal memuat gambar Preset Watermark.");
     }
   };
 
@@ -320,6 +317,16 @@ export function VideoEditorClient({
       setGuestModalReason("preset");
       return;
     }
+    if (!watermarkFile) {
+      setRenderState("error");
+      setRenderMessage(
+        "Unggah Watermark Custom terlebih dahulu sebelum menyimpan preset.",
+      );
+      return;
+    }
+    setPresetNameInput(
+      watermarkLabel.replace(/\.[^.]+$/, "") || "Watermark Video",
+    );
     setSavePresetOpen(true);
   };
 
@@ -710,7 +717,8 @@ export function VideoEditorClient({
           onOpenSavePreset={handleOpenSavePreset}
           presets={presets}
           activePresetId={activePresetId}
-          onSelectPreset={(id) => void handleSelectPreset(id)}
+          onSelectPreset={(id) => void selectPreset(id)}
+          onMakeDefault={() => void makeActivePresetDefault()}
           headerTone="pink"
           isGuest={isGuest}
         />
@@ -755,13 +763,14 @@ export function VideoEditorClient({
 
       <NbModal
         open={savePresetOpen}
-        onClose={() => setSavePresetOpen(false)}
+        onClose={() => !savingPreset && setSavePresetOpen(false)}
         title="Simpan sebagai Preset Watermark"
         footer={
           <>
             <NbButton
               type="button"
               variant="white"
+              disabled={savingPreset}
               onClick={() => setSavePresetOpen(false)}
             >
               Batal
@@ -769,15 +778,19 @@ export function VideoEditorClient({
             <NbButton
               type="button"
               variant="green"
+              disabled={savingPreset}
               onClick={() => {
-                setSavePresetOpen(false);
-                setRenderState("success");
-                setRenderMessage(
-                  `Preset "${presetNameInput || watermarkLabel}" siap disimpan ke akun.`
-                );
+                void saveCurrentAsPreset({
+                  watermarkFile,
+                  watermarkDim,
+                  name: presetNameInput || watermarkLabel,
+                  setAsDefault: presetAsDefault,
+                }).then((ok) => {
+                  if (ok) setSavePresetOpen(false);
+                });
               }}
             >
-              Simpan ke Preset Saya
+              {savingPreset ? "Menyimpan..." : "Simpan ke Preset Saya"}
             </NbButton>
           </>
         }

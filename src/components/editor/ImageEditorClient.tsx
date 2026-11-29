@@ -34,6 +34,7 @@ import {
   WatermarkControlsPanel,
   type EditorPresetSummary,
 } from "./WatermarkControlsPanel";
+import { useEditorPresets } from "./useEditorPresets";
 
 export interface ImageEditorClientProps {
   isAuthenticated: boolean;
@@ -41,6 +42,7 @@ export interface ImageEditorClientProps {
   initialConfig?: WatermarkConfig;
   initialFormat?: ImageExportFormat;
   initialPresets?: EditorPresetSummary[];
+  initialPresetId?: string;
 }
 
 function formatBytes(bytes: number): string {
@@ -55,6 +57,7 @@ export function ImageEditorClient({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   initialFormat = "png",
   initialPresets = [],
+  initialPresetId,
 }: ImageEditorClientProps) {
   const isGuest = !isAuthenticated || initialGuestMode;
 
@@ -78,11 +81,6 @@ export function ImageEditorClient({
     height: 80,
   });
 
-  const [presets] = useState<EditorPresetSummary[]>(initialPresets);
-  const [activePresetId, setActivePresetId] = useState<string | null>(
-    initialPresets.find((p) => p.is_default)?.id ?? null
-  );
-
   const [status, setStatus] = useState<"idle" | "loading" | "error" | "success">(
     "idle"
   );
@@ -94,6 +92,34 @@ export function ImageEditorClient({
   const [savePresetOpen, setSavePresetOpen] = useState(false);
   const [presetNameInput, setPresetNameInput] = useState("");
   const [presetAsDefault, setPresetAsDefault] = useState(false);
+
+  const {
+    presets,
+    activePresetId,
+    setActivePresetId,
+    savingPreset,
+    selectPreset,
+    makeActivePresetDefault,
+    saveCurrentAsPreset,
+  } = useEditorPresets({
+    isGuest,
+    initialPresets,
+    initialPresetId,
+    onApplyWatermark: ({ blob, dims, label }) => {
+      const nextUrl = URL.createObjectURL(blob);
+      setWatermarkUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return nextUrl;
+      });
+      setWatermarkFile(blob);
+      setWatermarkLabel(label);
+      setWatermarkDim(dims);
+    },
+    onStatusChange: (nextState, message) => {
+      setStatus(nextState);
+      setStatusMessage(message);
+    },
+  });
 
   useEffect(() => {
     return () => {
@@ -160,33 +186,22 @@ export function ImageEditorClient({
     }
   };
 
-  const handleSelectPreset = async (presetId: string) => {
-    const preset = presets.find((p) => p.id === presetId);
-    if (!preset?.preview_url) {
-      setActivePresetId(presetId);
+  const handleOpenSavePreset = () => {
+    if (isGuest) {
+      setGuestModalReason("preset");
       return;
     }
-    setStatus("loading");
-    setStatusMessage(`Memuat preset "${preset.name}"...`);
-    try {
-      const res = await fetch(preset.preview_url);
-      const blob = await res.blob();
-      const dims = await readImageDimensions(blob);
-      const nextUrl = URL.createObjectURL(blob);
-      setWatermarkUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return nextUrl;
-      });
-      setWatermarkFile(blob);
-      setWatermarkLabel(preset.name);
-      setWatermarkDim(dims);
-      setActivePresetId(preset.id);
-      setStatus("idle");
-      setStatusMessage("");
-    } catch {
+    if (!watermarkFile) {
       setStatus("error");
-      setStatusMessage("Gagal memuat gambar Preset Watermark.");
+      setStatusMessage(
+        "Unggah Watermark Custom terlebih dahulu sebelum menyimpan preset.",
+      );
+      return;
     }
+    setPresetNameInput(
+      watermarkLabel.replace(/\.[^.]+$/, "") || "Watermark Saya",
+    );
+    setSavePresetOpen(true);
   };
 
   const triggerDownload = (blob: Blob, filename: string) => {
@@ -236,14 +251,6 @@ export function ImageEditorClient({
         err instanceof Error ? err.message : "Gagal merender gambar di Canvas."
       );
     }
-  };
-
-  const handleOpenSavePreset = () => {
-    if (isGuest) {
-      setGuestModalReason("preset");
-      return;
-    }
-    setSavePresetOpen(true);
   };
 
   const handleOpenSaveResult = () => {
@@ -569,7 +576,8 @@ export function ImageEditorClient({
           onOpenSavePreset={handleOpenSavePreset}
           presets={presets}
           activePresetId={activePresetId}
-          onSelectPreset={(id) => void handleSelectPreset(id)}
+          onSelectPreset={(id) => void selectPreset(id)}
+          onMakeDefault={() => void makeActivePresetDefault()}
           isGuest={isGuest}
         />
       </div>
@@ -583,13 +591,14 @@ export function ImageEditorClient({
 
       <NbModal
         open={savePresetOpen}
-        onClose={() => setSavePresetOpen(false)}
+        onClose={() => !savingPreset && setSavePresetOpen(false)}
         title="Simpan sebagai Preset Watermark"
         footer={
           <>
             <NbButton
               type="button"
               variant="white"
+              disabled={savingPreset}
               onClick={() => setSavePresetOpen(false)}
             >
               Batal
@@ -597,15 +606,19 @@ export function ImageEditorClient({
             <NbButton
               type="button"
               variant="green"
+              disabled={savingPreset}
               onClick={() => {
-                setSavePresetOpen(false);
-                setStatus("success");
-                setStatusMessage(
-                  `Preset "${presetNameInput || watermarkLabel}" siap disimpan ke akun.`
-                );
+                void saveCurrentAsPreset({
+                  watermarkFile,
+                  watermarkDim,
+                  name: presetNameInput || watermarkLabel,
+                  setAsDefault: presetAsDefault,
+                }).then((ok) => {
+                  if (ok) setSavePresetOpen(false);
+                });
               }}
             >
-              Simpan ke Preset Saya
+              {savingPreset ? "Menyimpan..." : "Simpan ke Preset Saya"}
             </NbButton>
           </>
         }

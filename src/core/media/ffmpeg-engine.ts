@@ -7,6 +7,7 @@ import {
 } from "@/shared/constants";
 import { renderWatermarkOverlayPng } from "./canvas-engine";
 
+export const FFMPEG_SCRIPT_PATH = "/vendor/ffmpeg/ffmpeg.js";
 export const FFMPEG_CORE_JS_PATH = "/vendor/ffmpeg/ffmpeg-core.js";
 export const FFMPEG_CORE_WASM_PATH = "/vendor/ffmpeg/ffmpeg-core.wasm";
 
@@ -114,8 +115,65 @@ export function evaluateVideoPerformanceWarnings(
   return warnings;
 }
 
+interface BrowserFfmpegGlobal {
+  FFmpeg: new () => {
+    load(opts: { coreURL: string; wasmURL: string }): Promise<boolean>;
+    on(event: "progress", cb: (event: { progress: number }) => void): void;
+    off(event: "progress", cb: (event: { progress: number }) => void): void;
+    writeFile(path: string, data: Uint8Array): Promise<boolean>;
+    readFile(path: string): Promise<Uint8Array | string>;
+    deleteFile(path: string): Promise<boolean>;
+    exec(args: string[]): Promise<number>;
+    terminate(): void;
+  };
+}
+
+function loadSelfHostedFfmpegScript(): Promise<BrowserFfmpegGlobal> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.reject(
+      new Error("FFmpeg.wasm hanya dapat dimuat di lingkungan browser.")
+    );
+  }
+
+  const win = window as unknown as { FFmpegWASM?: BrowserFfmpegGlobal };
+  if (win.FFmpegWASM?.FFmpeg) {
+    return Promise.resolve(win.FFmpegWASM);
+  }
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${FFMPEG_SCRIPT_PATH}"]`
+    );
+    if (existing) {
+      existing.addEventListener("load", () => {
+        if (win.FFmpegWASM?.FFmpeg) resolve(win.FFmpegWASM);
+        else reject(new Error("Gagal menginisialisasi skrip lokal FFmpeg."));
+      });
+      existing.addEventListener("error", () =>
+        reject(new Error("Gagal mengunduh skrip lokal /vendor/ffmpeg/ffmpeg.js."))
+      );
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = FFMPEG_SCRIPT_PATH;
+    script.async = true;
+    script.onload = () => {
+      if (win.FFmpegWASM?.FFmpeg) {
+        resolve(win.FFmpegWASM);
+      } else {
+        reject(new Error("Skrip FFmpeg lokal tidak mengekspor FFmpegWASM."));
+      }
+    };
+    script.onerror = () => {
+      reject(new Error("Gagal memuat aset lokal /vendor/ffmpeg/ffmpeg.js."));
+    };
+    document.head.appendChild(script);
+  });
+}
+
 async function createBrowserFfmpegAdapter(): Promise<FfmpegInstanceAdapter> {
-  const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+  const { FFmpeg } = await loadSelfHostedFfmpegScript();
   const ffmpeg = new FFmpeg();
 
   const resolveSelfHostedUrl = (path: string) =>

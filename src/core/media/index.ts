@@ -17,6 +17,7 @@ export {
 export {
   FFMPEG_CORE_JS_PATH,
   FFMPEG_CORE_WASM_PATH,
+  FFMPEG_SCRIPT_PATH,
   FfmpegVideoEngine,
   evaluateVideoPerformanceWarnings,
   getFfmpegVideoEngine,

@@ -245,6 +245,28 @@ html[data-theme="dark"] .cw-range-input {
   transition: width 160ms ease;
 }
 
+.nb-alert--warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--vk-space-3);
+  padding: var(--vk-space-4);
+  background: color-mix(in srgb, var(--nb-orange) 16%, var(--vk-color-surface));
+  color: var(--vk-color-text);
+  border: 3px solid var(--vk-color-border);
+  border-left: 8px solid var(--nb-orange);
+  box-shadow: var(--vk-shadow-1);
+}
+
+.cw-video-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-3);
+  margin-top: var(--vk-space-3);
+  padding-top: var(--vk-space-3);
+  border-top: 2px solid var(--vk-color-border);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cw-mode-tab,
   .cw-choice-label,

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Work_Sans, Space_Mono } from "next/font/google";
 import { ANTI_FLICKER_THEME_SCRIPT, ThemeProvider } from "@/components/ui/ThemeProvider";
+import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -72,7 +73,10 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: ANTI_FLICKER_THEME_SCRIPT }} />
       </head>
       <body className="nb-pattern-grid">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <ServiceWorkerRegister />
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
@@ -27,6 +27,11 @@ import {
 import { useTheme } from "@/components/ui/ThemeProvider";
 import { logoutWithApi, readApiErrorMessage } from "@/lib/auth-client";
 import { usePwaInstallPrompt } from "@/lib/pwa-install";
+import {
+  clearFfmpegCache,
+  inspectFfmpegCacheStatus,
+  warmFfmpegCache,
+} from "@/lib/sw-cache-policy";
 
 export interface SettingsViewProps {
   isAuthenticated: boolean;
@@ -142,11 +147,38 @@ export function SettingsView({
   const [ffmpegCacheMessage, setFfmpegCacheMessage] = useState(
     "Service Worker menyimpan aset WASM lokal agar export MP4 berikutnya tidak mengunduh ulang.",
   );
+  const [ffmpegCacheBadge, setFfmpegCacheBadge] = useState<string>(
+    "Siap Dicek",
+  );
   const [logoutAllOpen, setLogoutAllOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [guestModalOpen, setGuestModalOpen] = useState(false);
 
   const { isInstalled, installing, promptInstall } = usePwaInstallPrompt();
+
+  useEffect(() => {
+    let cancelled = false;
+    inspectFfmpegCacheStatus()
+      .then((info) => {
+        if (cancelled) return;
+        if (!info.supported) {
+          setFfmpegCacheBadge("Cache API Nonaktif");
+          return;
+        }
+        setFfmpegCacheBadge(
+          info.cachedCount === info.totalCount
+            ? `Siap Offline (${info.cachedCount}/${info.totalCount} berkas)`
+            : info.cachedCount > 0
+              ? `Sebagian (${info.cachedCount}/${info.totalCount} berkas)`
+              : `Belum Di-cache (0/${info.totalCount} berkas)`,
+        );
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const storagePercent = useMemo(() => {
     if (usage.storage_quota_bytes <= 0) return 0;
@@ -170,37 +202,29 @@ export function SettingsView({
   };
 
   const handleRefreshFfmpegCache = async () => {
-    if (typeof window === "undefined" || !("caches" in window)) {
-      setFfmpegCacheMessage(
-        "Cache API tidak tersedia pada lingkungan browser ini.",
-      );
-      return;
-    }
-
     setFfmpegCacheMessage("Memuat ulang aset FFmpeg.wasm lokal ke cache...");
     try {
-      const cache = await window.caches.open("cw-ffmpeg-v1");
-      const vendorFiles = [
-        "/vendor/ffmpeg/ffmpeg.js",
-        "/vendor/ffmpeg/814.ffmpeg.js",
-        "/vendor/ffmpeg/ffmpeg-core.js",
-        "/vendor/ffmpeg/ffmpeg-core.wasm",
-      ];
-      await Promise.all(
-        vendorFiles.map(async (url) => {
-          const res = await fetch(url);
-          if (res.ok) {
-            await cache.put(url, res.clone());
-          }
-        }),
-      );
+      const stored = await warmFfmpegCache();
+      setFfmpegCacheBadge(`Siap Offline (${stored}/4 berkas)`);
       setFfmpegCacheMessage(
-        "4 berkas engine /vendor/ffmpeg/* terverifikasi tersimpan di cache browser.",
+        `${stored} berkas engine /vendor/ffmpeg/* terverifikasi tersimpan di cache browser.`,
       );
     } catch {
       setFfmpegCacheMessage(
         "Gagal memperbarui cache FFmpeg lokal. Coba muat ulang halaman.",
       );
+    }
+  };
+
+  const handleClearFfmpegCache = async () => {
+    try {
+      await clearFfmpegCache();
+      setFfmpegCacheBadge("Belum Di-cache (0/4 berkas)");
+      setFfmpegCacheMessage(
+        "Cache lokal FFmpeg.wasm dibersihkan. Aset akan diunduh ulang saat Anda membuka Editor Video.",
+      );
+    } catch {
+      setFfmpegCacheMessage("Gagal membersihkan cache FFmpeg lokal.");
     }
   };
 
@@ -527,12 +551,15 @@ export function SettingsView({
             </div>
 
             <div className="cw-control-group">
-              <strong
-                className="nb-display"
-                style={{ fontSize: "var(--vk-text-sm)" }}
-              >
-                Status Cache Engine Video (/vendor/ffmpeg/)
-              </strong>
+              <div className="nb-row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+                <strong
+                  className="nb-display"
+                  style={{ fontSize: "var(--vk-text-sm)" }}
+                >
+                  Status Cache Engine Video (/vendor/ffmpeg/)
+                </strong>
+                <NbBadge variant="purple">{ffmpegCacheBadge}</NbBadge>
+              </div>
               <p
                 className="cw-tabular"
                 style={{
@@ -543,7 +570,7 @@ export function SettingsView({
               >
                 {ffmpegCacheMessage}
               </p>
-              <div>
+              <div className="nb-row">
                 <NbButton
                   type="button"
                   variant="purple"
@@ -551,6 +578,14 @@ export function SettingsView({
                   onClick={() => void handleRefreshFfmpegCache()}
                 >
                   Segarkan Cache Engine
+                </NbButton>
+                <NbButton
+                  type="button"
+                  variant="white"
+                  size="sm"
+                  onClick={() => void handleClearFfmpegCache()}
+                >
+                  Bersihkan Cache Lokal
                 </NbButton>
               </div>
             </div>

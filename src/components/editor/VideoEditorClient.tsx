@@ -40,6 +40,12 @@ export interface VideoEditorClientProps {
   initialConfig?: WatermarkConfig;
   initialPresets?: EditorPresetSummary[];
   engineOverride?: FfmpegVideoEngine;
+  readMetadataOverride?: (file: File) => Promise<{
+    fileSizeBytes: number;
+    durationSeconds: number;
+    width: number;
+    height: number;
+  }>;
 }
 
 function formatDuration(totalSeconds: number): string {
@@ -60,6 +66,7 @@ export function VideoEditorClient({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   initialPresets = [],
   engineOverride,
+  readMetadataOverride,
 }: VideoEditorClientProps) {
   const isGuest = !isAuthenticated || initialGuestMode;
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -131,7 +138,9 @@ export function VideoEditorClient({
     }
 
     try {
-      const meta = await readVideoMetadata(file);
+      const meta = readMetadataOverride
+        ? await readMetadataOverride(file)
+        : await readVideoMetadata(file);
       const warnings = evaluateVideoPerformanceWarnings(meta);
       const nextUrl = URL.createObjectURL(file);
 
@@ -458,13 +467,23 @@ export function VideoEditorClient({
             </div>
           </div>
 
-          <InteractiveWatermarkStage
-            mediaDim={videoDim}
-            watermarkDim={watermarkDim}
-            watermarkPreviewUrl={watermarkUrl}
-            config={config}
-            onConfigChange={setConfig}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const dropped = e.dataTransfer.files?.[0];
+              if (dropped) void handleVideoFileChange(dropped);
+            }}
           >
+            <InteractiveWatermarkStage
+              mediaDim={videoDim}
+              watermarkDim={watermarkDim}
+              watermarkPreviewUrl={watermarkUrl}
+              config={config}
+              onConfigChange={setConfig}
+            >
             {videoUrl ? (
               <video
                 ref={videoRef}
@@ -552,7 +571,8 @@ export function VideoEditorClient({
                 />
               </svg>
             )}
-          </InteractiveWatermarkStage>
+            </InteractiveWatermarkStage>
+          </div>
 
           <div className="cw-video-transport">
             <NbButton

@@ -40,6 +40,23 @@
   gap: var(--vk-space-2);
 }
 
+.cw-quota-rows {
+  display: grid;
+  gap: var(--vk-space-3);
+  margin-bottom: var(--vk-space-5);
+}
+
+.cw-quota-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-3);
+  padding: var(--vk-space-3);
+  background: var(--vk-color-surface);
+  border: 2px solid var(--vk-color-border);
+}
+
 @media (max-width: 900px) {
   .cw-auth-grid {
     grid-template-columns: 1fr;

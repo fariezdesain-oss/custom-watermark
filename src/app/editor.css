@@ -267,6 +267,32 @@ html[data-theme="dark"] .cw-range-input {
   border-top: 2px solid var(--vk-color-border);
 }
 
+@media (max-width: 960px) {
+  .cw-canvas-stage {
+    position: sticky;
+    top: 8px;
+    z-index: 30;
+  }
+
+  .cw-stage-surface {
+    max-height: 42dvh;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .cw-canvas-stage {
+    padding: var(--vk-space-2);
+  }
+
+  .cw-wm-resize-btn {
+    right: -18px;
+    bottom: -18px;
+    width: 48px;
+    height: 48px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cw-mode-tab,
   .cw-choice-label,

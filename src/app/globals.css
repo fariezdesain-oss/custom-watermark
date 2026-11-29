@@ -1106,6 +1106,10 @@ html[data-theme="dark"] .nb-check-input {
 }
 
 @media (max-width: 640px) {
+  .cw-topbar {
+    position: static;
+  }
+
   .cw-topbar__inner,
   .cw-main,
   .cw-footer__inner {
@@ -1123,11 +1127,21 @@ html[data-theme="dark"] .nb-check-input {
     padding-top: var(--vk-space-2);
   }
 
+  .nb-btn,
+  .nb-btn--sm,
+  .nb-input,
+  .nb-select,
   .cw-nav-link,
   .cw-topbar__actions button,
   .cw-topbar__actions a {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  .nb-card h2,
+  .nb-card h3,
+  .cw-tabular {
+    overflow-wrap: anywhere;
   }
 
   .cw-theme-switch {

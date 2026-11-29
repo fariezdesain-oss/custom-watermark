@@ -14,3 +14,19 @@ export {
   type RenderImageOutput,
   type RenderImageParams,
 } from "./canvas-engine";
+export {
+  FFMPEG_CORE_JS_PATH,
+  FFMPEG_CORE_WASM_PATH,
+  FfmpegVideoEngine,
+  evaluateVideoPerformanceWarnings,
+  getFfmpegVideoEngine,
+  readVideoMetadata,
+  validateSourceVideoFile,
+  type AllowedVideoMime,
+  type FfmpegEngineDeps,
+  type FfmpegInstanceAdapter,
+  type RenderVideoOutput,
+  type RenderVideoParams,
+  type VideoMetadataSummary,
+  type VideoValidationResult,
+} from "./ffmpeg-engine";

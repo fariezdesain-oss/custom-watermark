@@ -164,13 +164,6 @@ export function SettingsView({
   const handleThemeChange = (nextTheme: ThemePreferenceValue) => {
     setThemePref(nextTheme);
     setTheme(nextTheme);
-    if (isAuthenticated) {
-      void fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: nextTheme }),
-      }).catch(() => undefined);
-    }
   };
 
   const handleRefreshFfmpegCache = async () => {

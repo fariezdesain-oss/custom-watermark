@@ -90,6 +90,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage write errors.
     }
+    if (typeof fetch === "function") {
+      void fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: next }),
+      }).catch(() => undefined);
+    }
   }, []);
 
   const toggleTheme = useCallback(() => {

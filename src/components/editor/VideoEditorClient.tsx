@@ -31,6 +31,7 @@ import {
   consumeReuseConfigFromSession,
   saveWatermarkedResultToAccount,
 } from "@/lib/results-client";
+import { saveEditorConfigAsDefault } from "@/lib/settings-client";
 import { EditorTopbarActions } from "./EditorTopbarActions";
 import { InteractiveWatermarkStage } from "./InteractiveWatermarkStage";
 import {
@@ -124,7 +125,6 @@ export function VideoEditorClient({
     setActivePresetId,
     savingPreset,
     selectPreset,
-    makeActivePresetDefault,
     saveCurrentAsPreset,
   } = useEditorPresets({
     isGuest,
@@ -406,6 +406,32 @@ export function VideoEditorClient({
       );
     } finally {
       setSavingResult(false);
+    }
+  };
+
+  const handleSaveAsDefaultSettings = async () => {
+    if (isGuest) {
+      setGuestModalReason("settings");
+      return;
+    }
+    setRenderState("loading");
+    setRenderMessage("Menyimpan konfigurasi video saat ini sebagai Pengaturan Default...");
+    try {
+      await saveEditorConfigAsDefault({
+        config,
+        watermarkId: activePresetId,
+      });
+      setRenderState("success");
+      setRenderMessage(
+        "Konfigurasi watermark saat ini berhasil disimpan sebagai Pengaturan Default akun.",
+      );
+    } catch (err) {
+      setRenderState("error");
+      setRenderMessage(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan Pengaturan Default akun.",
+      );
     }
   };
 
@@ -790,7 +816,7 @@ export function VideoEditorClient({
           presets={presets}
           activePresetId={activePresetId}
           onSelectPreset={(id) => void selectPreset(id)}
-          onMakeDefault={() => void makeActivePresetDefault()}
+          onMakeDefault={() => void handleSaveAsDefaultSettings()}
           headerTone="pink"
           isGuest={isGuest}
         />

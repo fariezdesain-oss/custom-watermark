@@ -32,6 +32,7 @@ import {
   consumeReuseConfigFromSession,
   saveWatermarkedResultToAccount,
 } from "@/lib/results-client";
+import { saveEditorConfigAsDefault } from "@/lib/settings-client";
 import { EditorTopbarActions } from "./EditorTopbarActions";
 import { InteractiveWatermarkStage } from "./InteractiveWatermarkStage";
 import {
@@ -113,7 +114,6 @@ export function ImageEditorClient({
     setActivePresetId,
     savingPreset,
     selectPreset,
-    makeActivePresetDefault,
     saveCurrentAsPreset,
   } = useEditorPresets({
     isGuest,
@@ -340,6 +340,33 @@ export function ImageEditorClient({
       );
     } finally {
       setSavingResult(false);
+    }
+  };
+
+  const handleSaveAsDefaultSettings = async () => {
+    if (isGuest) {
+      setGuestModalReason("settings");
+      return;
+    }
+    setStatus("loading");
+    setStatusMessage("Menyimpan konfigurasi editor saat ini sebagai Pengaturan Default...");
+    try {
+      await saveEditorConfigAsDefault({
+        config,
+        imageFormat: outputFormat,
+        watermarkId: activePresetId,
+      });
+      setStatus("success");
+      setStatusMessage(
+        "Konfigurasi watermark saat ini berhasil disimpan sebagai Pengaturan Default akun.",
+      );
+    } catch (err) {
+      setStatus("error");
+      setStatusMessage(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan Pengaturan Default akun.",
+      );
     }
   };
 
@@ -654,7 +681,7 @@ export function ImageEditorClient({
           presets={presets}
           activePresetId={activePresetId}
           onSelectPreset={(id) => void selectPreset(id)}
-          onMakeDefault={() => void makeActivePresetDefault()}
+          onMakeDefault={() => void handleSaveAsDefaultSettings()}
           isGuest={isGuest}
         />
       </div>

@@ -1,9 +1,7 @@
 import "../../editor.css";
 import type { Metadata } from "next";
 import { VideoEditorClient } from "@/components/editor/VideoEditorClient";
-import type { EditorPresetSummary } from "@/components/editor/WatermarkControlsPanel";
-import { getOptionalAuthenticatedUser } from "@/server/auth";
-import { createWatermarkPresetService } from "@/server/watermarks";
+import { loadEditorInitialContext } from "@/server/editor-context";
 
 export const metadata: Metadata = {
   title: "Editor Watermark Video",
@@ -16,33 +14,17 @@ export default async function VideoEditorPage({
 }: {
   searchParams: Promise<{ guest?: string; preset?: string }>;
 }) {
-  const [params, user] = await Promise.all([
-    searchParams,
-    getOptionalAuthenticatedUser(),
-  ]);
-
-  let initialPresets: EditorPresetSummary[] = [];
-  if (user && params.guest !== "1") {
-    try {
-      const presetService = await createWatermarkPresetService();
-      const listed = await presetService.listPresets(user.id);
-      initialPresets = listed.items.map((item) => ({
-        id: item.id,
-        name: item.name,
-        is_default: item.is_default,
-        preview_url: item.preview_url,
-      }));
-    } catch {
-      initialPresets = [];
-    }
-  }
+  const params = await searchParams;
+  const ctx = await loadEditorInitialContext(params);
 
   return (
     <VideoEditorClient
-      isAuthenticated={Boolean(user)}
-      initialGuestMode={params.guest === "1"}
-      initialPresets={initialPresets}
-      initialPresetId={params.preset}
+      isAuthenticated={ctx.isAuthenticated}
+      initialGuestMode={ctx.isGuestMode}
+      initialConfig={ctx.initialConfig}
+      initialAutoSave={ctx.initialAutoSave}
+      initialPresets={ctx.initialPresets}
+      initialPresetId={ctx.initialPresetId}
     />
   );
 }

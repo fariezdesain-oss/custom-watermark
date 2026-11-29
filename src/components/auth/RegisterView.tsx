@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import {
   NbBadge,
@@ -11,6 +12,7 @@ import {
   NbInput,
   NbLinkButton,
 } from "@/components/ui";
+import { registerWithApi, startGoogleOAuth } from "@/lib/auth-client";
 
 export interface RegisterViewProps {
   onRegisterSubmit?: (payload: {
@@ -25,6 +27,7 @@ export function RegisterView({
   onRegisterSubmit,
   onGoogleRegister,
 }: RegisterViewProps) {
+  const router = useRouter();
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,20 +74,27 @@ export function RegisterView({
       return;
     }
 
-    if (!onRegisterSubmit) {
-      setStatus("loading");
-      setStatusMessage("Membuat akun dan profil awal Anda...");
-      return;
-    }
-
     setStatus("loading");
     setStatusMessage("Membuat akun dan menyiapkan pengaturan default watermark...");
     try {
-      const result = await onRegisterSubmit({
-        display_name: displayName.trim(),
-        email: email.trim(),
-        password,
-      });
+      let result: { requiresVerification?: boolean } | void;
+      if (onRegisterSubmit) {
+        result = await onRegisterSubmit({
+          display_name: displayName.trim(),
+          email: email.trim(),
+          password,
+        });
+      } else {
+        result = await registerWithApi({
+          display_name: displayName.trim(),
+          email: email.trim(),
+          password,
+        });
+        if (!result.requiresVerification) {
+          router.push("/editor");
+          router.refresh();
+        }
+      }
       setStatus("success");
       setStatusMessage(
         result?.requiresVerification
@@ -102,11 +112,14 @@ export function RegisterView({
   };
 
   const handleGoogleClick = async () => {
-    if (!onGoogleRegister) return;
     setStatus("loading");
     setStatusMessage("Menghubungkan ke Google OAuth...");
     try {
-      await onGoogleRegister();
+      if (onGoogleRegister) {
+        await onGoogleRegister();
+      } else {
+        await startGoogleOAuth("/editor");
+      }
     } catch (err) {
       setStatus("error");
       setStatusMessage(
@@ -359,4 +372,3 @@ export function RegisterView({
     </AppShell>
   );
 }
-

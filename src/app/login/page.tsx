@@ -9,9 +9,13 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const params = await searchParams;
-  return <LoginView oauthError={params.error === "oauth"} />;
+  return (
+    <LoginView
+      oauthError={params.error === "oauth"}
+      nextPath={params.next ?? "/editor"}
+    />
+  );
 }
-

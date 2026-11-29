@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import {
   NbButton,
@@ -10,18 +11,22 @@ import {
   NbInput,
   NbLinkButton,
 } from "@/components/ui";
+import { loginWithApi, startGoogleOAuth } from "@/lib/auth-client";
 
 export interface LoginViewProps {
   oauthError?: boolean;
+  nextPath?: string;
   onLoginSubmit?: (payload: { email: string; password: string }) => Promise<void>;
   onGoogleLogin?: () => Promise<void>;
 }
 
 export function LoginView({
   oauthError = false,
+  nextPath = "/editor",
   onLoginSubmit,
   onGoogleLogin,
 }: LoginViewProps) {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{
@@ -37,11 +42,15 @@ export function LoginView({
       : ""
   );
 
+  const safeNext =
+    nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/editor";
+
   const validate = (): boolean => {
     const nextErrors: { email?: string; password?: string } = {};
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextErrors.email = "Masukkan alamat email yang valid (contoh: nama@domain.com).";
+      nextErrors.email =
+        "Masukkan alamat email yang valid (contoh: nama@domain.com).";
     }
     if (password.length < 8) {
       nextErrors.password = "Kata sandi minimal 8 karakter.";
@@ -58,16 +67,16 @@ export function LoginView({
       return;
     }
 
-    if (!onLoginSubmit) {
-      setStatus("loading");
-      setStatusMessage("Memverifikasi session akun...");
-      return;
-    }
-
     setStatus("loading");
     setStatusMessage("Memverifikasi akun dan memuat pengaturan...");
     try {
-      await onLoginSubmit({ email: email.trim(), password });
+      if (onLoginSubmit) {
+        await onLoginSubmit({ email: email.trim(), password });
+      } else {
+        await loginWithApi({ email: email.trim(), password });
+        router.push(safeNext);
+        router.refresh();
+      }
       setStatus("success");
       setStatusMessage("Berhasil masuk. Mengarahkan ke Editor...");
     } catch (err) {
@@ -81,11 +90,14 @@ export function LoginView({
   };
 
   const handleGoogleClick = async () => {
-    if (!onGoogleLogin) return;
     setStatus("loading");
     setStatusMessage("Menghubungkan ke Google OAuth...");
     try {
-      await onGoogleLogin();
+      if (onGoogleLogin) {
+        await onGoogleLogin();
+      } else {
+        await startGoogleOAuth(safeNext);
+      }
     } catch (err) {
       setStatus("error");
       setStatusMessage(
@@ -281,4 +293,3 @@ export function LoginView({
     </AppShell>
   );
 }
-

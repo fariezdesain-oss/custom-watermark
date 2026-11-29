@@ -1,6 +1,16 @@
-/**
- * Data Plane: Client-side Canvas API & FFmpeg.wasm media processing engines.
- * Full implementation is completed in T-011 and T-014.
- */
-export {};
-
+export {
+  computeThumbnailDimensions,
+  formatToMime,
+  generateThumbnailWebP,
+  readImageDimensions,
+  renderWatermarkOverlayPng,
+  renderWatermarkedImage,
+  validateSourceImageFile,
+  validateWatermarkFile,
+  type AllowedImageMime,
+  type CanvasRuntimeAdapter,
+  type DecodedImage,
+  type FileValidationResult,
+  type RenderImageOutput,
+  type RenderImageParams,
+} from "./canvas-engine";

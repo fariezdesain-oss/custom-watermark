@@ -27,6 +27,10 @@ import {
   type FfmpegVideoEngine,
 } from "@/core/media";
 import type { Dimensions } from "@/core/watermark";
+import {
+  consumeReuseConfigFromSession,
+  saveWatermarkedResultToAccount,
+} from "@/lib/results-client";
 import { EditorTopbarActions } from "./EditorTopbarActions";
 import { InteractiveWatermarkStage } from "./InteractiveWatermarkStage";
 import {
@@ -39,6 +43,7 @@ export interface VideoEditorClientProps {
   isAuthenticated: boolean;
   initialGuestMode?: boolean;
   initialConfig?: WatermarkConfig;
+  initialAutoSave?: boolean;
   initialPresets?: EditorPresetSummary[];
   initialPresetId?: string;
   engineOverride?: FfmpegVideoEngine;
@@ -66,6 +71,7 @@ export function VideoEditorClient({
   isAuthenticated,
   initialGuestMode = false,
   initialConfig = DEFAULT_WATERMARK_CONFIG,
+  initialAutoSave = false,
   initialPresets = [],
   initialPresetId,
   engineOverride,
@@ -74,7 +80,9 @@ export function VideoEditorClient({
   const isGuest = !isAuthenticated || initialGuestMode;
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
+  const [config, setConfig] = useState<WatermarkConfig>(() =>
+    consumeReuseConfigFromSession(initialConfig),
+  );
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoDim, setVideoDim] = useState<Dimensions>({
@@ -101,6 +109,7 @@ export function VideoEditorClient({
   const [renderProgress, setRenderProgress] = useState(0);
   const [outputMp4Blob, setOutputMp4Blob] = useState<Blob | null>(null);
   const [outputMp4Url, setOutputMp4Url] = useState<string | null>(null);
+  const [savingResult, setSavingResult] = useState(false);
 
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
   const [guestModalReason, setGuestModalReason] =
@@ -286,10 +295,38 @@ export function VideoEditorClient({
         return nextOutUrl;
       });
       setRenderProgress(100);
-      setRenderState("success");
-      setRenderMessage(
-        `MP4 selesai dirender (${result.width}x${result.height} px, ${formatBytes(result.blob.size)}) dan siap diunduh.`
-      );
+      if (initialAutoSave && !isGuest) {
+        try {
+          await saveWatermarkedResultToAccount({
+            mediaType: "video",
+            originalFilename: videoFile.name,
+            outputFormat: "mp4",
+            resultBlob: result.blob,
+            thumbnailSource: videoRef.current,
+            width: result.width,
+            height: result.height,
+            durationSeconds,
+            watermarkId: activePresetId,
+            configSnapshot: config,
+          });
+          setRenderState("success");
+          setRenderMessage(
+            `MP4 dirender (${result.width}x${result.height} px, ${formatBytes(result.blob.size)}), siap diunduh, dan otomatis disimpan ke Riwayat 30 hari.`,
+          );
+        } catch (saveErr) {
+          setRenderState("success");
+          setRenderMessage(
+            `MP4 siap diunduh (${result.width}x${result.height} px, ${formatBytes(result.blob.size)}), namun simpan otomatis ke akun gagal: ${
+              saveErr instanceof Error ? saveErr.message : "kuota penuh"
+            }`,
+          );
+        }
+      } else {
+        setRenderState("success");
+        setRenderMessage(
+          `MP4 selesai dirender (${result.width}x${result.height} px, ${formatBytes(result.blob.size)}) dan siap diunduh.`
+        );
+      }
     } catch (err) {
       setRenderState("error");
       setRenderMessage(
@@ -330,12 +367,46 @@ export function VideoEditorClient({
     setSavePresetOpen(true);
   };
 
-  const handleSaveToAccount = () => {
+  const handleSaveToAccount = async () => {
     if (isGuest) {
       setGuestModalReason("result");
       return;
     }
-    setQuotaModalOpen(true);
+    if (!outputMp4Blob) {
+      setQuotaModalOpen(true);
+      return;
+    }
+
+    setSavingResult(true);
+    setRenderState("loading");
+    setRenderMessage("Mengunggah video MP4 hasil & thumbnail ke storage privat...");
+    try {
+      const saved = await saveWatermarkedResultToAccount({
+        mediaType: "video",
+        originalFilename: videoFile?.name || "video-hasil.mp4",
+        outputFormat: "mp4",
+        resultBlob: outputMp4Blob,
+        thumbnailSource: videoRef.current,
+        width: videoDim.width,
+        height: videoDim.height,
+        durationSeconds,
+        watermarkId: activePresetId,
+        configSnapshot: config,
+      });
+      setRenderState("success");
+      setRenderMessage(
+        `Video "${saved.item.original_filename}" berhasil disimpan ke Riwayat 30 hari.`,
+      );
+    } catch (err) {
+      setRenderState("error");
+      setRenderMessage(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan video ke Riwayat Akun.",
+      );
+    } finally {
+      setSavingResult(false);
+    }
   };
 
   return (
@@ -666,9 +737,10 @@ export function VideoEditorClient({
               <NbButton
                 type="button"
                 variant="blue"
-                onClick={handleSaveToAccount}
+                disabled={savingResult || renderState === "loading"}
+                onClick={() => void handleSaveToAccount()}
               >
-                Simpan ke Akun
+                {savingResult ? "Menyimpan..." : "Simpan ke Akun"}
               </NbButton>
             </div>
           </section>

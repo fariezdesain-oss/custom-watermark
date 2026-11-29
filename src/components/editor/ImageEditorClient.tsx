@@ -28,6 +28,10 @@ import {
   validateWatermarkFile,
 } from "@/core/media";
 import type { Dimensions } from "@/core/watermark";
+import {
+  consumeReuseConfigFromSession,
+  saveWatermarkedResultToAccount,
+} from "@/lib/results-client";
 import { EditorTopbarActions } from "./EditorTopbarActions";
 import { InteractiveWatermarkStage } from "./InteractiveWatermarkStage";
 import {
@@ -41,6 +45,7 @@ export interface ImageEditorClientProps {
   initialGuestMode?: boolean;
   initialConfig?: WatermarkConfig;
   initialFormat?: ImageExportFormat;
+  initialAutoSave?: boolean;
   initialPresets?: EditorPresetSummary[];
   initialPresetId?: string;
 }
@@ -56,12 +61,15 @@ export function ImageEditorClient({
   initialGuestMode = false,
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   initialFormat = "png",
+  initialAutoSave = false,
   initialPresets = [],
   initialPresetId,
 }: ImageEditorClientProps) {
   const isGuest = !isAuthenticated || initialGuestMode;
 
-  const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
+  const [config, setConfig] = useState<WatermarkConfig>(() =>
+    consumeReuseConfigFromSession(initialConfig),
+  );
   const [outputFormat, setOutputFormat] =
     useState<ImageExportFormat>(initialFormat);
   const [jpgQuality, setJpgQuality] = useState(88);
@@ -85,7 +93,13 @@ export function ImageEditorClient({
     "idle"
   );
   const [statusMessage, setStatusMessage] = useState("");
-  const [lastExportedBlob, setLastExportedBlob] = useState<Blob | null>(null);
+  const [lastExportedResult, setLastExportedResult] = useState<{
+    blob: Blob;
+    width: number;
+    height: number;
+    filename: string;
+  } | null>(null);
+  const [savingResult, setSavingResult] = useState(false);
 
   const [guestModalReason, setGuestModalReason] =
     useState<GuestUpgradeReason | null>(null);
@@ -150,7 +164,7 @@ export function ImageEditorClient({
       });
       setSourceFile(file);
       setSourceDim(dims);
-      setLastExportedBlob(null);
+      setLastExportedResult(null);
       setStatus("idle");
       setStatusMessage("");
     } catch {
@@ -238,13 +252,47 @@ export function ImageEditorClient({
         quality: jpgQuality / 100,
       });
 
-      setLastExportedBlob(result.blob);
+      const exported = {
+        blob: result.blob,
+        width: result.width,
+        height: result.height,
+        filename: sourceFile.name,
+      };
+      setLastExportedResult(exported);
       const baseName = sourceFile.name.replace(/\.[^.]+$/, "") || "hasil";
       triggerDownload(result.blob, `${baseName}-watermark.${outputFormat}`);
-      setStatus("success");
-      setStatusMessage(
-        `Gambar berhasil dirender (${result.width}x${result.height} px, ${formatBytes(result.blob.size)}) dan diunduh langsung.`
-      );
+
+      if (initialAutoSave && !isGuest) {
+        try {
+          await saveWatermarkedResultToAccount({
+            mediaType: "image",
+            originalFilename: sourceFile.name,
+            outputFormat,
+            resultBlob: result.blob,
+            thumbnailSource: result.blob,
+            width: result.width,
+            height: result.height,
+            watermarkId: activePresetId,
+            configSnapshot: config,
+          });
+          setStatus("success");
+          setStatusMessage(
+            `Gambar dirender (${result.width}x${result.height} px, ${formatBytes(result.blob.size)}), diunduh langsung, dan otomatis disimpan ke Riwayat 30 hari.`,
+          );
+        } catch (saveErr) {
+          setStatus("success");
+          setStatusMessage(
+            `Unduhan lokal berhasil, namun simpan otomatis ke akun gagal: ${
+              saveErr instanceof Error ? saveErr.message : "kuota penuh"
+            }`,
+          );
+        }
+      } else {
+        setStatus("success");
+        setStatusMessage(
+          `Gambar berhasil dirender (${result.width}x${result.height} px, ${formatBytes(result.blob.size)}) dan diunduh langsung.`
+        );
+      }
     } catch (err) {
       setStatus("error");
       setStatusMessage(
@@ -253,18 +301,46 @@ export function ImageEditorClient({
     }
   };
 
-  const handleOpenSaveResult = () => {
+  const handleOpenSaveResult = async () => {
     if (isGuest) {
       setGuestModalReason("result");
       return;
     }
-    if (!lastExportedBlob) {
+    if (!lastExportedResult) {
       setStatus("error");
       setStatusMessage("Tekan Export & Download terlebih dahulu sebelum menyimpan hasil.");
       return;
     }
-    setStatus("success");
-    setStatusMessage("Siap disimpan ke Riwayat Hasil Akun (integrasi storage pada T-023).");
+
+    setSavingResult(true);
+    setStatus("loading");
+    setStatusMessage("Mengunggah hasil watermark & thumbnail WebP ke storage privat...");
+    try {
+      const saved = await saveWatermarkedResultToAccount({
+        mediaType: "image",
+        originalFilename: lastExportedResult.filename,
+        outputFormat,
+        resultBlob: lastExportedResult.blob,
+        thumbnailSource: lastExportedResult.blob,
+        width: lastExportedResult.width,
+        height: lastExportedResult.height,
+        watermarkId: activePresetId,
+        configSnapshot: config,
+      });
+      setStatus("success");
+      setStatusMessage(
+        `Hasil "${saved.item.original_filename}" berhasil disimpan ke Riwayat Akun (retensi ${saved.item.days_remaining} hari).`,
+      );
+    } catch (err) {
+      setStatus("error");
+      setStatusMessage(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan hasil ke Riwayat Akun.",
+      );
+    } finally {
+      setSavingResult(false);
+    }
   };
 
   return (
@@ -542,9 +618,10 @@ export function ImageEditorClient({
               <NbButton
                 type="button"
                 variant="blue"
-                onClick={handleOpenSaveResult}
+                disabled={savingResult || status === "loading"}
+                onClick={() => void handleOpenSaveResult()}
               >
-                Simpan ke Akun
+                {savingResult ? "Menyimpan..." : "Simpan ke Akun"}
               </NbButton>
             </div>
           </section>

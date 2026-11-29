@@ -25,12 +25,29 @@ const spaceMono = Space_Mono({
 });
 
 export const metadata: Metadata = {
+  applicationName: "Custom Watermark",
   title: {
     default: "Custom Watermark — Watermark Gambar & Video di Browser",
     template: "%s | Custom Watermark",
   },
   description:
     "Tambahkan Watermark Custom ke gambar hingga 100 MB dan video MP4 langsung di browser PC maupun HP Android tanpa instalasi.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Custom Watermark",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+  },
 };
 
 export const viewport: Viewport = {

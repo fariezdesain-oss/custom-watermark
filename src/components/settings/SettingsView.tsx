@@ -26,6 +26,7 @@ import {
 } from "@/components/ui";
 import { useTheme } from "@/components/ui/ThemeProvider";
 import { logoutWithApi, readApiErrorMessage } from "@/lib/auth-client";
+import { usePwaInstallPrompt } from "@/lib/pwa-install";
 
 export interface SettingsViewProps {
   isAuthenticated: boolean;
@@ -145,6 +146,8 @@ export function SettingsView({
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [guestModalOpen, setGuestModalOpen] = useState(false);
 
+  const { isInstalled, installing, promptInstall } = usePwaInstallPrompt();
+
   const storagePercent = useMemo(() => {
     if (usage.storage_quota_bytes <= 0) return 0;
     return Math.min(
@@ -201,9 +204,22 @@ export function SettingsView({
     }
   };
 
-  const handlePwaPrompt = () => {
+  const handlePwaPrompt = async () => {
+    const outcome = await promptInstall();
+    if (outcome === "accepted") {
+      setPwaStatusMessage(
+        "Custom Watermark berhasil dipasang sebagai aplikasi PWA di perangkat Anda.",
+      );
+      return;
+    }
+    if (outcome === "dismissed") {
+      setPwaStatusMessage(
+        "Permintaan pemasangan dibatalkan. Anda dapat memasang kapan saja dari tombol ini atau menu browser.",
+      );
+      return;
+    }
     setPwaStatusMessage(
-      "Untuk memasang aplikasi, gunakan ikon Install pada address bar browser atau menu Tambah ke Layar Utama di Chrome Android.",
+      "Browser Anda tidak memicu dialog otomatis. Di Chrome Android pilih menu tiga titik -> Tambahkan ke Layar Utama; di iOS Safari pilih Bagikan -> Tambah ke Layar Utama.",
     );
   };
 
@@ -498,9 +514,14 @@ export function SettingsView({
                   type="button"
                   variant="blue"
                   size="sm"
-                  onClick={handlePwaPrompt}
+                  disabled={installing || isInstalled}
+                  onClick={() => void handlePwaPrompt()}
                 >
-                  Install Aplikasi PWA
+                  {isInstalled
+                    ? "Aplikasi Sudah Terpasang"
+                    : installing
+                      ? "Membuka Dialog Install..."
+                      : "Install Aplikasi PWA"}
                 </NbButton>
               </div>
             </div>

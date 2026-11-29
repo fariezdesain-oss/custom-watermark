@@ -363,13 +363,23 @@ export function ImageEditorClient({
             </div>
           </div>
 
-          <InteractiveWatermarkStage
-            mediaDim={sourceDim}
-            watermarkDim={watermarkDim}
-            watermarkPreviewUrl={watermarkUrl}
-            config={config}
-            onConfigChange={setConfig}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const dropped = e.dataTransfer.files?.[0];
+              if (dropped) void handleSourceFileChange(dropped);
+            }}
           >
+            <InteractiveWatermarkStage
+              mediaDim={sourceDim}
+              watermarkDim={watermarkDim}
+              watermarkPreviewUrl={watermarkUrl}
+              config={config}
+              onConfigChange={setConfig}
+            >
             {sourceUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -471,7 +481,8 @@ export function ImageEditorClient({
                 />
               </svg>
             )}
-          </InteractiveWatermarkStage>
+            </InteractiveWatermarkStage>
+          </div>
 
           <section className="cw-export-bar" aria-label="Pengaturan export gambar">
             <div className="flex flex-wrap items-center gap-4">

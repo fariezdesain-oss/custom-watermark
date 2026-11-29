@@ -106,6 +106,27 @@ export function InteractiveWatermarkStage({
     setDragState(null);
   };
 
+  const handleBoxKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (config.mode !== "single") return;
+    const step = event.shiftKey ? 0.05 : 0.01;
+    let dx = 0;
+    let dy = 0;
+    if (event.key === "ArrowLeft") dx = -step;
+    if (event.key === "ArrowRight") dx = step;
+    if (event.key === "ArrowUp") dy = -step;
+    if (event.key === "ArrowDown") dy = step;
+    if (dx !== 0 || dy !== 0) {
+      event.preventDefault();
+      const clamp01 = (v: number) => Math.min(1, Math.max(0, Number(v.toFixed(4))));
+      onConfigChange({
+        ...config,
+        positionPreset: "custom",
+        xRatio: clamp01(activeCenterXRatio + dx),
+        yRatio: clamp01(activeCenterYRatio + dy),
+      });
+    }
+  };
+
   return (
     <div className="cw-canvas-stage">
       <div className="cw-checker p-3">
@@ -147,9 +168,12 @@ export function InteractiveWatermarkStage({
                   onPointerDown={
                     isInteractiveSingle ? (e) => startDrag(e, "move") : undefined
                   }
+                  onKeyDown={isInteractiveSingle ? handleBoxKeyDown : undefined}
+                  tabIndex={isInteractiveSingle ? 0 : undefined}
+                  role={isInteractiveSingle ? "application" : undefined}
                   aria-label={
                     isInteractiveSingle
-                      ? "Area geser Watermark Custom"
+                      ? "Area geser Watermark Custom, gunakan panah keyboard atau seret"
                       : undefined
                   }
                 >

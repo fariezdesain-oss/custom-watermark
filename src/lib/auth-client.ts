@@ -12,7 +12,7 @@ interface ApiErrorPayload {
   };
 }
 
-async function parseErrorMessage(
+export async function readApiErrorMessage(
   response: Response,
   fallback: string
 ): Promise<string> {
@@ -26,6 +26,8 @@ async function parseErrorMessage(
   }
   return fallback;
 }
+
+const parseErrorMessage = readApiErrorMessage;
 
 export async function loginWithApi(payload: {
   email: string;

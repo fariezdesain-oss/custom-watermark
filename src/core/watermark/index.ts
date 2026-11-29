@@ -1,6 +1,13 @@
-/**
- * Data Plane: Pure geometry & placement calculation module for Watermark Custom.
- * Full implementation is completed in T-010.
- */
-export {};
-
+export {
+  clamp,
+  computePlacements,
+  computeSingleCenterRatios,
+  computeWatermarkBox,
+  pointerDeltaToNormalizedPos,
+  pointerPointToNormalizedPos,
+  resizeDeltaToScalePercent,
+  type Dimensions,
+  type Point,
+  type Rect,
+  type WatermarkPlacement,
+} from "./layout-engine";

@@ -1,6 +1,18 @@
-/**
- * Control Plane: Private object storage broker with strict {user_id} path isolation.
- * Full implementation is completed in T-017.
- */
-export {};
-
+export {
+  S3ObjectStorageAdapter,
+  StorageBrokerService,
+  SupabaseObjectStorageAdapter,
+  assertUserOwnedStorageKey,
+  buildUserStorageKey,
+  clampSignedUrlTtl,
+  createStorageBrokerFromEnv,
+  isS3Configured,
+  type IssuedSignedDownload,
+  type IssuedSignedUpload,
+  type ObjectMetadata,
+  type ObjectStorageAdapter,
+  type S3AdapterConfig,
+  type SignedDownloadParams,
+  type SignedUploadParams,
+  type StorageFolder,
+} from "./storage-broker";

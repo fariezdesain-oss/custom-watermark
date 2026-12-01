@@ -1,6 +1,5 @@
 "use client";
 
-import "@/types/sakuga";
 import { useEffect, useId, useRef } from "react";
 import type { SakugaSliderElement } from "@/types/sakuga";
 

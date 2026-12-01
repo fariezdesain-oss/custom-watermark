@@ -1,6 +1,5 @@
 "use client";
 
-import "@/types/sakuga";
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
 import type { SakugaButtonElement } from "@/types/sakuga";
 

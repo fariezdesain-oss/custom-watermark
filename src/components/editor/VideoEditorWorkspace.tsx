@@ -31,6 +31,10 @@ import {
   validateSourceVideoFile,
 } from "@/core/media/ffmpeg-engine";
 import type { ClientPresetItem, ClientQuotaUsage } from "@/lib/preset-client";
+import {
+  captureVideoWebpThumbnail,
+  saveResultToAccountClient,
+} from "@/lib/results-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import {
@@ -44,6 +48,7 @@ export interface VideoEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
   initialPresetId?: string | null;
   quotaSummaryLabel?: string;
+  autoSaveResults?: boolean;
 }
 
 function formatDuration(seconds: number): string {
@@ -112,12 +117,15 @@ export function VideoEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   initialPresetId = null,
   quotaSummaryLabel = "Kuota: 0 / 250 MB",
+  autoSaveResults = false,
 }: VideoEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const watermarkInputRef = useRef<HTMLInputElement | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
   const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
+  const saveBtnRef = useRef<SakugaButtonHandle | null>(null);
+  const [savingToAccount, setSavingToAccount] = useState(false);
 
   const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
   const [zoomPercent, setZoomPercent] = useState(100);
@@ -262,6 +270,65 @@ export function VideoEditorWorkspace({
     setQuotaLabel(`Kuota: ${usedMb} / ${totalMb} MB`);
   }, []);
 
+  const saveVideoBlobToAccount = useCallback(
+    async (mp4Blob: Blob, currentVideoFile: File) => {
+      const thumbBlob = await captureVideoWebpThumbnail(videoPreviewRef.current);
+      const saved = await saveResultToAccountClient({
+        mediaType: "video",
+        originalFilename: currentVideoFile.name,
+        outputFormat: "mp4",
+        mimeType: "video/mp4",
+        resultBlob: mp4Blob,
+        thumbnailBlob: thumbBlob,
+        width: mediaPreview?.width ?? null,
+        height: mediaPreview?.height ?? null,
+        durationSeconds: durationSec > 0 ? Math.round(durationSec) : null,
+        watermarkId: activePresetId,
+        configSnapshot: config,
+      });
+      handleQuotaLoaded(saved.usage);
+      return saved;
+    },
+    [
+      activePresetId,
+      config,
+      durationSec,
+      handleQuotaLoaded,
+      mediaPreview?.height,
+      mediaPreview?.width,
+    ],
+  );
+
+  const handleSaveVideoToAccount = async () => {
+    if (!renderedVideoBlob || !videoFile) {
+      setStatusState("error");
+      setStatusMessage(
+        "Render video MP4 terlebih dahulu sebelum menyimpannya ke akun.",
+      );
+      return;
+    }
+    setSavingToAccount(true);
+    setStatusState("loading");
+    setStatusMessage("Mengunggah video MP4 & thumbnail WebP ke akun...");
+    try {
+      await saveVideoBlobToAccount(renderedVideoBlob, videoFile);
+      saveBtnRef.current?.done(1.8);
+      setStatusState("success");
+      setStatusMessage(
+        "Video MP4 tersimpan di Riwayat Akun (masa simpan 30 hari).",
+      );
+    } catch (error) {
+      setStatusState("error");
+      setStatusMessage(
+        error instanceof Error
+          ? `${error.message} Klik Download MP4 untuk menyimpan langsung ke perangkat Anda.`
+          : "Gagal menyimpan video ke akun. Download MP4 lokal tetap tersedia.",
+      );
+    } finally {
+      setSavingToAccount(false);
+    }
+  };
+
   const handleRenderVideo = async () => {
     if (!videoFile || !mediaPreview || !watermarkBlob) {
       setStatusState("error");
@@ -293,11 +360,30 @@ export function VideoEditorWorkspace({
 
       setRenderedVideoBlob(rendered.outputBlob);
       setProgressPercent(100);
+      exportBtnRef.current?.done(1.8);
+
+      if (autoSaveResults) {
+        try {
+          await saveVideoBlobToAccount(rendered.outputBlob, videoFile);
+          saveBtnRef.current?.done(1.8);
+          setStatusState("success");
+          setStatusMessage(
+            `Export MP4 selesai (${formatMb(rendered.outputBlob.size)}) dan tersimpan ke Riwayat Akun. Klik Download MP4 untuk unduh lokal.`,
+          );
+          return;
+        } catch (saveError) {
+          setStatusState("error");
+          setStatusMessage(
+            `Export MP4 lokal siap (${formatMb(rendered.outputBlob.size)}), namun gagal simpan ke akun: ${saveError instanceof Error ? saveError.message : "Kuota penuh."}`,
+          );
+          return;
+        }
+      }
+
       setStatusState("success");
       setStatusMessage(
         `Export MP4 selesai (${formatMb(rendered.outputBlob.size)}). Klik Download MP4 untuk mengunduh langsung.`,
       );
-      exportBtnRef.current?.done(1.8);
     } catch (error) {
       setStatusState("error");
       setStatusMessage(
@@ -471,6 +557,14 @@ export function VideoEditorWorkspace({
                   >
                     Download MP4
                   </button>
+                  <SakugaButton
+                    ref={saveBtnRef}
+                    variant="secondary"
+                    disabled={!renderedVideoBlob || savingToAccount || isRendering}
+                    onClick={handleSaveVideoToAccount}
+                  >
+                    {savingToAccount ? "Menyimpan..." : "Simpan ke Akun"}
+                  </SakugaButton>
                   <Link
                     href="/history"
                     className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline"

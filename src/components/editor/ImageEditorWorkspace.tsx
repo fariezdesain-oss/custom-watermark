@@ -30,6 +30,7 @@ import {
 } from "@/core/domain/watermark-config";
 import { renderWatermarkedImage } from "@/core/media/canvas-engine";
 import type { ClientPresetItem, ClientQuotaUsage } from "@/lib/preset-client";
+import { saveResultToAccountClient } from "@/lib/results-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import {
@@ -43,6 +44,7 @@ export interface ImageEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
   initialPresetId?: string | null;
   quotaSummaryLabel?: string;
+  autoSaveResults?: boolean;
 }
 
 function formatBytesMb(bytes: number): string {
@@ -85,11 +87,14 @@ export function ImageEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   initialPresetId = null,
   quotaSummaryLabel = "Kuota: 0 / 250 MB",
+  autoSaveResults = false,
 }: ImageEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
   const watermarkInputRef = useRef<HTMLInputElement | null>(null);
   const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
+  const saveBtnRef = useRef<SakugaButtonHandle | null>(null);
+  const [savingToAccount, setSavingToAccount] = useState(false);
 
   const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
   const [zoomPercent, setZoomPercent] = useState(100);
@@ -241,6 +246,34 @@ export function ImageEditorWorkspace({
     }
   };
 
+  const persistRenderedResultToAccount = useCallback(
+    async (
+      rendered: Awaited<ReturnType<typeof renderWatermarkedImage>>,
+      currentFile: File,
+    ) => {
+      const mime =
+        rendered.mimeType === "image/jpeg" || rendered.mimeType === "image/webp"
+          ? rendered.mimeType
+          : "image/png";
+
+      const saved = await saveResultToAccountClient({
+        mediaType: "image",
+        originalFilename: currentFile.name,
+        outputFormat: rendered.format,
+        mimeType: mime,
+        resultBlob: rendered.outputBlob,
+        thumbnailBlob: rendered.thumbnailBlob,
+        width: rendered.width,
+        height: rendered.height,
+        watermarkId: activePresetId,
+        configSnapshot: config,
+      });
+      handleQuotaLoaded(saved.usage);
+      return saved;
+    },
+    [activePresetId, config, handleQuotaLoaded],
+  );
+
   const handleExport = async () => {
     if (!sourceFile || !watermarkBlob) {
       setStatusState("error");
@@ -273,11 +306,30 @@ export function ImageEditorWorkspace({
       setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
 
       exportBtnRef.current?.done(1.8);
+      setExportInfo(outName);
+
+      if (autoSaveResults) {
+        try {
+          await persistRenderedResultToAccount(result, sourceFile);
+          saveBtnRef.current?.done(1.8);
+          setStatusState("success");
+          setStatusMessage(
+            `Export ${result.format.toUpperCase()} selesai (${result.width}x${result.height} px, ${formatBytesMb(result.outputBlob.size)}) dan tersimpan ke Riwayat Akun (retensi 30 hari).`,
+          );
+          return;
+        } catch (saveError) {
+          setStatusState("error");
+          setStatusMessage(
+            `File berhasil diunduh lokal (${outName}), namun gagal disimpan ke akun: ${saveError instanceof Error ? saveError.message : "Kuota penyimpanan akun penuh."}`,
+          );
+          return;
+        }
+      }
+
       setStatusState("success");
       setStatusMessage(
         `Export ${result.format.toUpperCase()} selesai (${result.width}x${result.height} px, ${formatBytesMb(result.outputBlob.size)}). File diunduh langsung dari browser.`,
       );
-      setExportInfo(outName);
     } catch (error) {
       setStatusState("error");
       setStatusMessage(
@@ -285,6 +337,42 @@ export function ImageEditorWorkspace({
           ? error.message
           : "Terjadi kegagalan saat merender gambar.",
       );
+    }
+  };
+
+  const handleSaveToAccount = async () => {
+    if (!sourceFile || !watermarkBlob) {
+      setStatusState("error");
+      setStatusMessage(
+        "Pilih gambar sumber dan logo watermark sebelum menyimpan ke akun.",
+      );
+      return;
+    }
+    setSavingToAccount(true);
+    setStatusState("loading");
+    setStatusMessage("Merender & menyimpan hasil + thumbnail WebP ke akun...");
+
+    try {
+      const rendered = await renderWatermarkedImage(
+        sourceFile,
+        watermarkBlob,
+        config,
+      );
+      await persistRenderedResultToAccount(rendered, sourceFile);
+      saveBtnRef.current?.done(1.8);
+      setStatusState("success");
+      setStatusMessage(
+        "Hasil & thumbnail WebP tersimpan di Riwayat Akun (masa simpan 30 hari).",
+      );
+    } catch (error) {
+      setStatusState("error");
+      setStatusMessage(
+        error instanceof Error
+          ? `${error.message} Unduhan lokal tetap tersedia kapan saja.`
+          : "Gagal menyimpan ke akun. Unduhan lokal tetap tersedia.",
+      );
+    } finally {
+      setSavingToAccount(false);
     }
   };
 
@@ -522,12 +610,29 @@ export function ImageEditorWorkspace({
                 ref={exportBtnRef}
                 variant="primary"
                 fullWidth
-                disabled={statusState === "loading" || !sourceFile || !watermarkBlob}
+                disabled={
+                  statusState === "loading" || !sourceFile || !watermarkBlob
+                }
                 onClick={handleExport}
               >
                 {statusState === "loading"
                   ? "Merender Gambar..."
                   : "Export & Download Gambar"}
+              </SakugaButton>
+
+              <SakugaButton
+                ref={saveBtnRef}
+                variant="secondary"
+                fullWidth
+                disabled={
+                  savingToAccount ||
+                  statusState === "loading" ||
+                  !sourceFile ||
+                  !watermarkBlob
+                }
+                onClick={handleSaveToAccount}
+              >
+                {savingToAccount ? "Menyimpan ke Akun..." : "Simpan ke Akun"}
               </SakugaButton>
 
               <Link

@@ -1,42 +1,15 @@
-# Custom Watermark Web App
+# Glosarium Domain (Ubiquitous Language)
 
-Aplikasi web client-side untuk menambahkan watermark custom pada gambar dan video dengan penyimpanan privat terisolasi per akun.
+Gunakan istilah baku berikut secara konsisten di kode, skema database, API, pengujian, dan antarmuka pengguna **Watermark Studio**.
 
-## Language
-
-**Media Sumber**:
-File gambar atau video lokal milik pengguna yang akan diberi watermark di browser dan tidak pernah dikirim ke server pemrosesan.
-_Avoid_: Raw media, source upload, input server
-
-**Watermark Custom**:
-File gambar milik pengguna sendiri (PNG transparan sebagai format utama, JPG, atau WebP) yang ditempelkan di atas Media Sumber.
-_Avoid_: Stempel, overlay bawaan, aset sistem
-
-**Preset Watermark**:
-Watermark Custom beserta metadata dimensinya yang disimpan ke ruang privat akun pengguna agar dapat dipakai ulang dengan sekali klik.
-_Avoid_: Template, bookmark watermark, favorit
-
-**Konfigurasi Watermark**:
-Sekumpulan parameter visual penempatan watermark: mode (`single` atau `tiling`), preset posisi atau koordinat ternormalisasi `(xRatio, yRatio)`, ukuran persen, opacity, margin persen, rotasi derajat, dan jarak tiling.
-_Avoid_: Settings gambar, style config, options
-
-**Mode Single**:
-Penempatan satu instance Watermark Custom pada posisi tertentu (via preset tepi/tengah atau digeser manual) agar media tetap estetik.
-_Avoid_: Single stamp, normal mode
-
-**Mode Tiling**:
-Penempatan Watermark Custom secara berulang membentuk pola grid/diagonal di seluruh bidang Media Sumber.
-_Avoid_: Pattern mode, repeat grid, watermark penuh
-
-**Hasil Watermark**:
-File gambar (JPG, PNG, WebP) atau video (MP4) keluaran proses browser yang dapat diunduh langsung dan opsional disimpan ke akun selama masa retensi 30 hari.
-_Avoid_: Output file, export record
-
-**Mode Tamu**:
-Penggunaan editor tanpa login untuk memproses dan mengunduh Hasil Watermark langsung tanpa akses simpan Preset Watermark atau riwayat akun.
-_Avoid_: Anonymous account, free trial
-
-**Kuota Penyimpanan**:
-Batas total kapasitas storage privat (byte), jumlah Preset Watermark, dan ukuran simpan per file milik satu akun agar operasional tetap di dalam batas free tier.
-_Avoid_: Limit user, disk quota
-
+| Istilah Baku | Definisi |
+| :--- | :--- |
+| **Media Sumber** | File gambar (hingga 100 MB, JPG/PNG/WebP) atau video lokal (MP4/WebM/MOV) milik pengguna yang akan diberi watermark. Tidak pernah diunggah ke server pemrosesan. |
+| **Watermark Custom** | File gambar milik pengguna sendiri (PNG transparan sebagai format utama, JPG, atau WebP; maks 10 MB) yang ditempelkan di atas Media Sumber. |
+| **Preset Watermark** | File Watermark Custom beserta metadata dimensinya yang disimpan ke ruang privat akun (`watermarks/{user_id}/{uuid}.{ext}`) agar dapat dipakai ulang sekali klik. |
+| **Konfigurasi Watermark** | Kumpulan parameter visual watermark: mode (`single` atau `tiling`), preset posisi atau koordinat normalisasi `(x, y)`, ukuran `%` lebar media (`5%` sampai `100%`), opacity (`0%` sampai `100%`), margin tepi (`0%` sampai `20%`), rotasi (`-180` sampai `180` derajat), dan jarak tiling (`5%` sampai `100%`). |
+| **Mode Single** | Penempatan satu instance Watermark Custom pada posisi tertentu (via 5 preset posisi atau geser manual `custom`) agar media tetap bersih dan estetik. |
+| **Mode Tiling** | Penempatan Watermark Custom secara berulang membentuk pola grid/diagonal di seluruh permukaan gambar atau video. |
+| **Hasil Watermark** | File gambar (`jpg`, `png`, `webp`) atau video (`mp4`) keluaran proses browser yang dapat diunduh langsung dan opsional disimpan ke akun (`results/{user_id}/{uuid}.{ext}`) selama 30 hari. |
+| **Akun Terautentikasi** | Pengguna yang masuk via Email/Password atau Google OAuth memakai Better Auth (`user` + `session` di Neon Serverless PostgreSQL). Seluruh rute editor, preset, riwayat, dan pengaturan mewajibkan akun login (tanpa Mode Tamu). |
+| **Kuota Penyimpanan** | Batas total kapasitas storage privat (`250 MB` per user), jumlah preset (`20 preset` per user), batas ukuran file preset (`10 MB`), dan batas ukuran file hasil simpan (`100 MB` per file) untuk menjaga operasional pada free tier. |

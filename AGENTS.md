@@ -1,46 +1,32 @@
-# AGENTS.md — Panduan Kerja Agen & Arsitektur Kode
+# AGENTS.md - Panduan Agen & Developer
 
-Dokumen ini menjadi panduan utama bagi agen AI dan pengembang saat membangun atau memodifikasi aplikasi **Custom Watermark Web App**.
+Dokumen ini menjadi acuan kerja bagi agen AI dan developer pada proyek **Watermark Studio** (aplikasi web Custom Watermark berbasis Next.js App Router).
 
-## 1. Pemisahan Arsitektur (Data Plane vs Control Plane)
+## 1. Stack Resmi
+- **Frontend & BFF**: Next.js (App Router) + React 19 + TypeScript strict + Tailwind CSS v4 + Framer Motion + Lucide React + Zod.
+- **Pemrosesan Media Client-Side**:
+  - Gambar (<= 100 MB): HTML5 Canvas API bawaan browser (JPG, PNG, WebP) + pembuatan thumbnail WebP <= 400px.
+  - Video (MP4 durasi penuh): FFmpeg.wasm self-hosted di `/public/vendor/ffmpeg/` (lazy-load + Cache Storage; dilarang memuat dari CDN luar).
+- **Auth & Database**: Better Auth (`better-auth` + `drizzleAdapter` + `nextCookies`) + Neon Serverless PostgreSQL (`@neondatabase/serverless`) + Drizzle ORM (`drizzle-orm`, `drizzle-kit`).
+- **Storage Privat**: Object storage S3-compatible (Cloudflare R2 / Backblaze B2) dengan prefix ketat `{folder}/{userId}/{uuid}.{ext}` dan signed URL berumur pendek (5-15 menit).
 
-Proyek ini memisahkan secara tegas **Data Plane (client-side)** dan **Control Plane (server-side)**:
+## 2. Aturan Arsitektur & Keamanan
+1. **Tanpa Mode Tamu**: Rute `/editor`, `/editor/video`, `/presets`, `/history`, dan `/settings` wajib terautentikasi melalui `src/proxy.ts` dan verifikasi server `requireAuthenticatedUser()`. Dilarang menyediakan bypass `?guest=1` atau alur anonim.
+2. **Isolasi Multi-Tenant**: Seluruh endpoint privat wajib mengambil `userId` eksklusif dari session Better Auth terverifikasi, mengabaikan `user_id` dari payload/query klien, dan menyaring setiap query Drizzle dengan `eq(table.userId, userId)`.
+3. **Privasi Media Sumber**: File media sumber tidak boleh dikirim ke server.
+4. **Domain Modeling & Deep Modules**: Rujuk `GLOSSARY.md` untuk penamaan istilah domain dan `docs/adr/ADR-001.md` untuk keputusan arsitektur. Pisahkan logika inti (`src/core/`) dan layanan server (`src/server/`) di balik antarmuka yang ramping dan mudah diuji.
 
-- **Data Plane (`src/core/*`)**:
-  - `src/core/watermark/`: `WatermarkLayoutEngine` (pure TypeScript tanpa DOM/browser side-effect untuk perhitungan geometri Single/Tiling dan konversi koordinat pointer).
-  - `src/core/media/`: `CanvasWatermarkEngine` (HTML5 Canvas API untuk gambar `<= 100 MB` + thumbnail WebP) dan `FfmpegVideoEngine` (lazy-loader FFmpeg.wasm dari `/public/vendor/ffmpeg/` untuk video MP4).
-  - **Aturan**: Media Sumber tidak boleh pernah diunggah ke server.
+## 3. Arah Visual & Kontrol Sakuga VFX (`DESIGN.md`)
+- **Tema Halaman**: Anime Cel-Shaded Studio (`#FFF8F3` warm cream + halftone tipis, `#1D1A4A` ink border, `#FF5FA8` sakura pink, `#8F8DF7` periwinkle, `#B8B3FF` lavender shadow) dengan dukungan Tema Terang, Gelap, dan Ikuti Sistem (`user_settings.theme` + `localStorage`).
+- **Kontrol Sakuga VFX (`public/button.js` & `public/slider.js`)**:
+  - Salin utuh `button.js` dan `slider.js` tanpa memodifikasi isi atau memecah file, lalu muat lewat tag `<script defer>` biasa (bukan `type="module"`).
+  - Jangan ubah kode efek animasi di dalam `button.js` atau `slider.js`; atur warna melalui token `--sk-*` dan lebar slider via `--sk-slider-width`.
+  - Hormati `prefers-reduced-motion: reduce`, jaga aksesibilitas keyboard (`:focus-visible`, `Tab`, panah, `Escape` untuk modal), serta dilarang memakai karakter em dash (`\u2014`) di teks antarmuka.
 
-- **Control Plane (`src/server/*` dan `src/app/api/*`)**:
-  - `src/server/auth/`: `AuthSessionService` (`@supabase/ssr`, `requireAuthenticatedUser()`, OAuth callback, logout local/global).
-  - `src/server/storage/`: `StorageBrokerService` dengan seam `ObjectStorageAdapter` (Cloudflare R2 / Backblaze B2 S3-compatible atau fallback Supabase Storage) dan penegakan prefix `{folder}/{user_id}/{uuid}.{ext}`.
-  - `src/server/quota/`: `QuotaAndRetentionService` (pengecekan kuota 250 MB / 20 preset dan cleanup retensi 30 hari).
-  - **Aturan**: API tidak boleh mempercayai `user_id` dari payload/query klien. Seluruh `user_id` wajib diambil dari session Supabase terverifikasi.
-
-- **Shared Contracts (`src/shared/*`)**:
-  - Skema Zod bersama (`WatermarkConfigSchema`, kontrak request/response API, dan konstanta batas MVP) agar validasi klien dan server selalu konsisten.
-
-## 2. Prinsip Desain Modul & Pengujian
-
-1. **Deep Modules & Clean Seams**: Jaga antarmuka publik tetap ramping dan sembunyikan kompleksitas implementasi di dalam modul (`layout-engine`, `canvas-engine`, `ffmpeg-engine`, `storage-broker`).
-2. **Ubiquitous Language**: Gunakan istilah domain baku dari `GLOSSARY.md` (`Media Sumber`, `Watermark Custom`, `Preset Watermark`, `Konfigurasi Watermark`, `Mode Single`, `Mode Tiling`, `Hasil Watermark`, `Mode Tamu`, `Kuota Penyimpanan`).
-3. **Verifikasi Sebelum Klaim Selesai**:
-   - Typecheck: `npm run typecheck` (`tsc --noEmit`)
-   - Lint: `npm run lint`
-   - Unit Test: `npm run test` (Vitest)
-   - E2E Test: `npm run test:e2e` (Playwright)
-4. **Keamanan & Privasi**:
-   - Jangan pernah menyimpan rahasia/API key di kode atau repo.
-   - Semua bucket storage bersifat privat; akses hanya lewat signed URL berumur pendek.
-   - Aset `/public/vendor/ffmpeg/*` wajib di-host mandiri tanpa CDN eksternal.
-
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+## 4. Verifikasi Proyek
+Jalankan perintah berikut setiap kali menyelesaikan perubahan:
+- `npm run typecheck` (`tsc --noEmit`)
+- `npm run lint` (`eslint .`)
+- `npm run test` (`vitest run`)
+- `npm run build` (`next build`)
+- `npm run test:e2e` (`playwright test`, bila pengujian E2E aktif)

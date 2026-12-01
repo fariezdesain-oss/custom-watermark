@@ -1,61 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Space_Grotesk, Work_Sans, Space_Mono } from "next/font/google";
-import { ANTI_FLICKER_THEME_SCRIPT, ThemeProvider } from "@/components/ui/ThemeProvider";
-import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
+import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
-  weight: ["500", "700"],
-  variable: "--font-space-grotesk",
+  variable: "--font-display",
   display: "swap",
 });
 
-const workSans = Work_Sans({
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-work-sans",
+  variable: "--font-body",
   display: "swap",
 });
 
-const spaceMono = Space_Mono({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "700"],
-  variable: "--font-space-mono",
+  variable: "--font-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  applicationName: "Custom Watermark",
-  title: {
-    default: "Custom Watermark — Watermark Gambar & Video di Browser",
-    template: "%s | Custom Watermark",
-  },
+  title: "Watermark Studio - Custom Watermark Gambar & Video",
   description:
-    "Tambahkan Watermark Custom ke gambar hingga 100 MB dan video MP4 langsung di browser PC maupun HP Android tanpa instalasi.",
-  manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: "Custom Watermark",
-  },
-  icons: {
-    icon: [
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
-      { url: "/icons/icon.svg", type: "image/svg+xml" },
-    ],
-    apple: [
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-    ],
-  },
+    "Pasang watermark custom (PNG transparan, JPG, WebP) ke gambar dan video MP4 langsung di browser dengan privasi penuh.",
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FBF9F3" },
-    { media: "(prefers-color-scheme: dark)", color: "#121210" },
-  ],
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -66,18 +39,9 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      suppressHydrationWarning
-      className={`${spaceGrotesk.variable} ${workSans.variable} ${spaceMono.variable}`}
+      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: ANTI_FLICKER_THEME_SCRIPT }} />
-      </head>
-      <body className="nb-pattern-grid">
-        <ThemeProvider>
-          <ServiceWorkerRegister />
-          {children}
-        </ThemeProvider>
-      </body>
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }

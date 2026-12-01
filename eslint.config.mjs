@@ -11,10 +11,11 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "public/vendor/ffmpeg/**",
+    "public/button.js",
+    "public/slider.js",
     "playwright-report/**",
     "test-results/**",
   ]),
 ]);
 
 export default eslintConfig;
-

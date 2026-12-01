@@ -1,420 +1,274 @@
-import type { ImageExportFormat, WatermarkConfig } from "@/core/domain";
+import {
+  formatToMimeType,
+  validateSourceImageFile,
+  validateWatermarkImageFile,
+  type ExportImageFormat,
+  type WatermarkConfig,
+} from "@/core/domain/watermark-config";
 import {
   computePlacements,
   type Dimensions,
   type WatermarkPlacement,
-} from "@/core/watermark";
-import {
-  MAX_IMAGE_SOURCE_BYTES,
-  MAX_WATERMARK_PRESET_BYTES,
-} from "@/shared/constants";
+} from "@/core/watermark/layout-engine";
 
-export type AllowedImageMime = "image/jpeg" | "image/png" | "image/webp";
+export interface CanvasBitmapLike {
+  readonly width: number;
+  readonly height: number;
+  close?: () => void;
+}
 
-export type FileValidationResult =
-  | { ok: true; mimeType: AllowedImageMime }
-  | { ok: false; message: string };
+export interface Canvas2DContextLike {
+  clearRect: (x: number, y: number, w: number, h: number) => void;
+  save: () => void;
+  restore: () => void;
+  translate: (x: number, y: number) => void;
+  rotate: (angleRad: number) => void;
+  drawImage: (
+    image: CanvasBitmapLike | CanvasSurfaceLike,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+  ) => void;
+  globalAlpha: number;
+}
 
-export interface DecodedImage {
+export interface CanvasSurfaceLike {
   width: number;
   height: number;
-  source: CanvasImageSource;
-  release: () => void;
+  getContext: (type: "2d") => Canvas2DContextLike | null;
+  toBlob?: (
+    callback: (blob: Blob | null) => void,
+    type?: string,
+    quality?: number,
+  ) => void;
+  convertToBlob?: (options?: { type?: string; quality?: number }) => Promise<Blob>;
 }
 
-export interface CanvasRuntimeAdapter {
-  decodeImage(blob: Blob): Promise<DecodedImage>;
-  createCanvas(): HTMLCanvasElement;
+export interface CanvasEngineDeps {
+  createCanvas: (width: number, height: number) => CanvasSurfaceLike;
+  decodeImage: (blob: Blob) => Promise<CanvasBitmapLike>;
 }
 
-const ALLOWED_IMAGE_MIMES = new Set<AllowedImageMime>([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
-
-function inferMimeFromName(name?: string): AllowedImageMime | null {
-  if (!name) return null;
-  const lower = name.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".webp")) return "image/webp";
-  return null;
+export interface RenderedImageOutput {
+  outputBlob: Blob;
+  thumbnailBlob: Blob;
+  mimeType: string;
+  format: ExportImageFormat;
+  width: number;
+  height: number;
 }
 
-export function validateSourceImageFile(file: {
-  type: string;
-  size: number;
-  name?: string;
-}): FileValidationResult {
-  const mime =
-    (ALLOWED_IMAGE_MIMES.has(file.type as AllowedImageMime)
-      ? (file.type as AllowedImageMime)
-      : inferMimeFromName(file.name)) ?? null;
-
-  if (!mime) {
-    return {
-      ok: false,
-      message: "Format Media Sumber tidak didukung. Gunakan file JPG, PNG, atau WebP.",
-    };
+function defaultCreateCanvas(width: number, height: number): CanvasSurfaceLike {
+  if (typeof OffscreenCanvas !== "undefined") {
+    return new OffscreenCanvas(width, height) as unknown as CanvasSurfaceLike;
   }
-
-  if (file.size <= 0) {
-    return {
-      ok: false,
-      message: "File gambar kosong atau tidak dapat dibaca.",
-    };
-  }
-
-  if (file.size > MAX_IMAGE_SOURCE_BYTES) {
-    return {
-      ok: false,
-      message: "Ukuran gambar melebihi batas maksimal 100 MB untuk editor browser.",
-    };
-  }
-
-  return { ok: true, mimeType: mime };
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas as unknown as CanvasSurfaceLike;
 }
 
-export function validateWatermarkFile(file: {
-  type: string;
-  size: number;
-  name?: string;
-}): FileValidationResult {
-  const mime =
-    (ALLOWED_IMAGE_MIMES.has(file.type as AllowedImageMime)
-      ? (file.type as AllowedImageMime)
-      : inferMimeFromName(file.name)) ?? null;
-
-  if (!mime) {
-    return {
-      ok: false,
-      message:
-        "Format Watermark Custom tidak didukung. Gunakan file PNG transparan, JPG, atau WebP.",
-    };
-  }
-
-  if (file.size <= 0) {
-    return {
-      ok: false,
-      message: "File Watermark Custom kosong atau rusak.",
-    };
-  }
-
-  if (file.size > MAX_WATERMARK_PRESET_BYTES) {
-    return {
-      ok: false,
-      message: "Ukuran file Watermark Custom maksimal 10 MB.",
-    };
-  }
-
-  return { ok: true, mimeType: mime };
-}
-
-export function computeThumbnailDimensions(
-  width: number,
-  height: number,
-  maxLongestSide = 400
-): Dimensions {
-  if (width <= 0 || height <= 0) {
-    return { width: 1, height: 1 };
-  }
-  const longest = Math.max(width, height);
-  if (longest <= maxLongestSide) {
-    return { width: Math.round(width), height: Math.round(height) };
-  }
-  const scale = maxLongestSide / longest;
-  return {
-    width: Math.max(1, Math.round(width * scale)),
-    height: Math.max(1, Math.round(height * scale)),
-  };
-}
-
-async function decodeImageBrowser(blob: Blob): Promise<DecodedImage> {
+async function defaultDecodeImage(blob: Blob): Promise<CanvasBitmapLike> {
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(blob);
-    return {
-      width: bitmap.width,
-      height: bitmap.height,
-      source: bitmap,
-      release: () => bitmap.close(),
-    };
+    return (await createImageBitmap(blob)) as CanvasBitmapLike;
   }
-
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () =>
-        reject(new Error("Gagal memuat file gambar di memori browser."));
-      el.src = objectUrl;
-    });
-
-    return {
-      width: img.naturalWidth,
-      height: img.naturalHeight,
-      source: img,
-      release: () => {
-        img.src = "";
-        URL.revokeObjectURL(objectUrl);
-      },
-    };
-  } catch (err) {
-    URL.revokeObjectURL(objectUrl);
-    throw err;
-  }
+  throw new Error("Browser tidak mendukung decode gambar client-side.");
 }
 
-const DEFAULT_BROWSER_ADAPTER: CanvasRuntimeAdapter = {
-  decodeImage: decodeImageBrowser,
-  createCanvas: () => {
-    if (typeof document === "undefined") {
-      throw new Error("Canvas API hanya tersedia di lingkungan browser.");
-    }
-    return document.createElement("canvas");
-  },
+const DEFAULT_DEPS: CanvasEngineDeps = {
+  createCanvas: defaultCreateCanvas,
+  decodeImage: defaultDecodeImage,
 };
 
-function canvasToBlob(
-  canvas: HTMLCanvasElement,
+async function canvasToBlob(
+  canvas: CanvasSurfaceLike,
   mimeType: string,
-  quality?: number
+  quality?: number,
 ): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error("Gagal mengekspor hasil gambar dari Canvas."));
-          return;
-        }
-        resolve(blob);
-      },
-      mimeType,
-      quality
-    );
-  });
+  if (typeof canvas.convertToBlob === "function") {
+    return canvas.convertToBlob({ type: mimeType, quality });
+  }
+  if (typeof canvas.toBlob === "function") {
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob?.(
+        (blob) => {
+          if (blob) {
+            resolve(blob);
+          } else {
+            reject(new Error("Gagal mengonversi kanvas menjadi file gambar."));
+          }
+        },
+        mimeType,
+        quality,
+      );
+    });
+  }
+  throw new Error("Canvas backend tidak mendukung export Blob.");
 }
 
-function drawPlacementsOnContext(
-  ctx: CanvasRenderingContext2D,
-  watermarkSource: CanvasImageSource,
-  placements: WatermarkPlacement[]
+function cleanupCanvas(canvas: CanvasSurfaceLike): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+/**
+ * Draws precomputed placements onto any 2D canvas context.
+ */
+export function drawWatermarkPlacements(
+  ctx: Canvas2DContextLike,
+  watermark: CanvasBitmapLike,
+  placements: readonly WatermarkPlacement[],
 ): void {
   for (const placement of placements) {
+    if (placement.alpha <= 0) continue;
     ctx.save();
-    ctx.globalAlpha = placement.opacity;
+    ctx.globalAlpha = placement.alpha;
     ctx.translate(placement.centerX, placement.centerY);
-    if (placement.rotationDeg !== 0) {
-      ctx.rotate((placement.rotationDeg * Math.PI) / 180);
-    }
+    ctx.rotate(placement.rotationRad);
     ctx.drawImage(
-      watermarkSource,
+      watermark,
       -placement.width / 2,
       -placement.height / 2,
       placement.width,
-      placement.height
+      placement.height,
     );
     ctx.restore();
   }
 }
 
-export function formatToMime(format: ImageExportFormat): AllowedImageMime {
-  switch (format) {
-    case "jpg":
-      return "image/jpeg";
-    case "webp":
-      return "image/webp";
-    case "png":
-    default:
-      return "image/png";
-  }
-}
+/**
+ * Generates a WebP thumbnail bounded cleanly inside maxSide pixels (default 400px).
+ */
+export async function generateThumbnailFromSurface(
+  source: CanvasBitmapLike | CanvasSurfaceLike,
+  maxSide = 400,
+  deps: CanvasEngineDeps = DEFAULT_DEPS,
+): Promise<Blob> {
+  const safeW = Math.max(1, source.width);
+  const safeH = Math.max(1, source.height);
+  const ratio = Math.min(1, maxSide / Math.max(safeW, safeH));
+  const thumbW = Math.max(1, Math.round(safeW * ratio));
+  const thumbH = Math.max(1, Math.round(safeH * ratio));
 
-export async function readImageDimensions(
-  blob: Blob,
-  adapter: CanvasRuntimeAdapter = DEFAULT_BROWSER_ADAPTER
-): Promise<Dimensions> {
-  const decoded = await adapter.decodeImage(blob);
+  const thumbCanvas = deps.createCanvas(thumbW, thumbH);
   try {
-    return { width: decoded.width, height: decoded.height };
-  } finally {
-    decoded.release();
-  }
-}
-
-export interface RenderImageParams {
-  sourceFile: Blob;
-  watermarkFile: Blob;
-  config: WatermarkConfig;
-  outputFormat: ImageExportFormat;
-  quality?: number; // 0.1 - 1.0 for jpg/webp
-}
-
-export interface RenderImageOutput {
-  blob: Blob;
-  mimeType: AllowedImageMime;
-  width: number;
-  height: number;
-}
-
-export async function renderWatermarkedImage(
-  params: RenderImageParams,
-  adapter: CanvasRuntimeAdapter = DEFAULT_BROWSER_ADAPTER
-): Promise<RenderImageOutput> {
-  const sourceDecoded = await adapter.decodeImage(params.sourceFile);
-  let watermarkDecoded: DecodedImage | null = null;
-  const canvas = adapter.createCanvas();
-
-  try {
-    watermarkDecoded = await adapter.decodeImage(params.watermarkFile);
-
-    canvas.width = sourceDecoded.width;
-    canvas.height = sourceDecoded.height;
-    const ctx = canvas.getContext("2d");
+    const ctx = thumbCanvas.getContext("2d");
     if (!ctx) {
-      throw new Error("Konteks Canvas 2D tidak tersedia pada browser ini.");
+      throw new Error("Konteks 2D thumbnail tidak tersedia.");
     }
-
-    const mimeType = formatToMime(params.outputFormat);
-    if (mimeType === "image/jpeg") {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-
-    ctx.drawImage(
-      sourceDecoded.source,
-      0,
-      0,
-      sourceDecoded.width,
-      sourceDecoded.height
-    );
-
-    const placements = computePlacements(
-      { width: sourceDecoded.width, height: sourceDecoded.height },
-      { width: watermarkDecoded.width, height: watermarkDecoded.height },
-      params.config
-    );
-
-    drawPlacementsOnContext(ctx, watermarkDecoded.source, placements);
-
-    const exportQuality =
-      mimeType === "image/png"
-        ? undefined
-        : Math.min(1, Math.max(0.1, params.quality ?? 0.92));
-
-    const blob = await canvasToBlob(canvas, mimeType, exportQuality);
-    return {
-      blob,
-      mimeType,
-      width: sourceDecoded.width,
-      height: sourceDecoded.height,
-    };
+    ctx.drawImage(source, 0, 0, thumbW, thumbH);
+    return await canvasToBlob(thumbCanvas, "image/webp", 0.82);
   } finally {
-    sourceDecoded.release();
-    watermarkDecoded?.release();
-    canvas.width = 0;
-    canvas.height = 0;
+    cleanupCanvas(thumbCanvas);
   }
 }
 
 /**
- * Generates a full-frame transparent PNG overlay for FFmpeg.wasm video compositing,
- * using the exact same WatermarkLayoutEngine placements as the image editor.
+ * Renders only a transparent PNG watermark overlay at exact target dimensions.
+ * Shared with FFmpegVideoEngine so video overlays match image preview 1:1.
  */
 export async function renderWatermarkOverlayPng(
-  videoDim: Dimensions,
+  targetDim: Dimensions,
   watermarkFile: Blob,
   config: WatermarkConfig,
-  adapter: CanvasRuntimeAdapter = DEFAULT_BROWSER_ADAPTER
+  deps: CanvasEngineDeps = DEFAULT_DEPS,
 ): Promise<Blob> {
-  const watermarkDecoded = await adapter.decodeImage(watermarkFile);
-  const canvas = adapter.createCanvas();
+  const wmCheck = validateWatermarkImageFile(watermarkFile);
+  if (!wmCheck.valid) {
+    throw new Error(wmCheck.error);
+  }
+
+  let wmBitmap: CanvasBitmapLike | null = null;
+  const overlayCanvas = deps.createCanvas(targetDim.width, targetDim.height);
 
   try {
-    canvas.width = Math.max(2, Math.round(videoDim.width));
-    canvas.height = Math.max(2, Math.round(videoDim.height));
-
-    const ctx = canvas.getContext("2d");
+    wmBitmap = await deps.decodeImage(watermarkFile);
+    const ctx = overlayCanvas.getContext("2d");
     if (!ctx) {
-      throw new Error("Konteks Canvas 2D tidak tersedia untuk overlay video.");
+      throw new Error("Konteks 2D overlay tidak tersedia.");
     }
+    ctx.clearRect(0, 0, targetDim.width, targetDim.height);
 
     const placements = computePlacements(
-      { width: canvas.width, height: canvas.height },
-      { width: watermarkDecoded.width, height: watermarkDecoded.height },
-      config
+      targetDim,
+      { width: wmBitmap.width, height: wmBitmap.height },
+      config,
     );
+    drawWatermarkPlacements(ctx, wmBitmap, placements);
 
-    drawPlacementsOnContext(ctx, watermarkDecoded.source, placements);
-
-    return await canvasToBlob(canvas, "image/png");
+    return await canvasToBlob(overlayCanvas, "image/png");
   } finally {
-    watermarkDecoded.release();
-    canvas.width = 0;
-    canvas.height = 0;
+    wmBitmap?.close?.();
+    cleanupCanvas(overlayCanvas);
   }
-}
-
-function isVideoElement(
-  source: Blob | HTMLVideoElement
-): source is HTMLVideoElement {
-  return (
-    typeof HTMLVideoElement !== "undefined" && source instanceof HTMLVideoElement
-  );
 }
 
 /**
- * Generates a lightweight WebP thumbnail (<= 400px longest side) for account history.
+ * Renders full-resolution watermarked image (JPG/PNG/WebP) + <= 400px WebP thumbnail entirely client-side.
  */
-export async function generateThumbnailWebP(
-  source: Blob | HTMLVideoElement,
-  maxLongestSide = 400,
-  adapter: CanvasRuntimeAdapter = DEFAULT_BROWSER_ADAPTER
-): Promise<{ blob: Blob; width: number; height: number }> {
-  const canvas = adapter.createCanvas();
-  let decoded: DecodedImage | null = null;
+export async function renderWatermarkedImage(
+  sourceFile: Blob,
+  watermarkFile: Blob,
+  config: WatermarkConfig,
+  deps: CanvasEngineDeps = DEFAULT_DEPS,
+): Promise<RenderedImageOutput> {
+  const srcValidation = validateSourceImageFile(sourceFile);
+  if (!srcValidation.valid) {
+    throw new Error(srcValidation.error);
+  }
+
+  const wmValidation = validateWatermarkImageFile(watermarkFile);
+  if (!wmValidation.valid) {
+    throw new Error(wmValidation.error);
+  }
+
+  let sourceBitmap: CanvasBitmapLike | null = null;
+  let watermarkBitmap: CanvasBitmapLike | null = null;
+  let canvas: CanvasSurfaceLike | null = null;
 
   try {
-    let rawWidth = 0;
-    let rawHeight = 0;
-    let drawSource: CanvasImageSource;
+    [sourceBitmap, watermarkBitmap] = await Promise.all([
+      deps.decodeImage(sourceFile),
+      deps.decodeImage(watermarkFile),
+    ]);
 
-    if (isVideoElement(source)) {
-      rawWidth = source.videoWidth || 640;
-      rawHeight = source.videoHeight || 360;
-      drawSource = source;
-    } else {
-      decoded = await adapter.decodeImage(source);
-      rawWidth = decoded.width;
-      rawHeight = decoded.height;
-      drawSource = decoded.source;
-    }
-
-    const target = computeThumbnailDimensions(
-      rawWidth,
-      rawHeight,
-      maxLongestSide
-    );
-    canvas.width = target.width;
-    canvas.height = target.height;
-
+    const width = sourceBitmap.width;
+    const height = sourceBitmap.height;
+    canvas = deps.createCanvas(width, height);
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      throw new Error("Konteks Canvas 2D tidak tersedia untuk thumbnail.");
+      throw new Error("Gagal membuat konteks Canvas 2D.");
     }
 
-    ctx.drawImage(drawSource, 0, 0, target.width, target.height);
-    const blob = await canvasToBlob(canvas, "image/webp", 0.78);
+    ctx.drawImage(sourceBitmap, 0, 0, width, height);
+
+    const placements = computePlacements(
+      { width, height },
+      { width: watermarkBitmap.width, height: watermarkBitmap.height },
+      config,
+    );
+    drawWatermarkPlacements(ctx, watermarkBitmap, placements);
+
+    const mimeType = formatToMimeType(config.imageFormat);
+    const quality =
+      config.imageFormat === "png" ? undefined : config.jpegQuality;
+    const outputBlob = await canvasToBlob(canvas, mimeType, quality);
+    const thumbnailBlob = await generateThumbnailFromSurface(canvas, 400, deps);
+
     return {
-      blob,
-      width: target.width,
-      height: target.height,
+      outputBlob,
+      thumbnailBlob,
+      mimeType,
+      format: config.imageFormat,
+      width,
+      height,
     };
   } finally {
-    decoded?.release();
-    canvas.width = 0;
-    canvas.height = 0;
+    sourceBitmap?.close?.();
+    watermarkBitmap?.close?.();
+    if (canvas) {
+      cleanupCanvas(canvas);
+    }
   }
 }
-

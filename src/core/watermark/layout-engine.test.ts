@@ -1,194 +1,149 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WATERMARK_CONFIG, type WatermarkConfig } from "@/core/domain";
+import {
+  DEFAULT_WATERMARK_CONFIG,
+  parseWatermarkConfig,
+  validateSourceImageFile,
+  validateWatermarkImageFile,
+} from "@/core/domain/watermark-config";
+import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_FILE_BYTES } from "@/core/constants";
 import {
   computePlacements,
+  computeResizeScalePercent,
+  computeWatermarkDrawSize,
   pointerDeltaToNormalizedPos,
-  resizeDeltaToScalePercent,
 } from "./layout-engine";
 
-function makeConfig(overrides: Partial<WatermarkConfig> = {}): WatermarkConfig {
-  return {
-    ...DEFAULT_WATERMARK_CONFIG,
-    ...overrides,
-  };
-}
-
-describe("WatermarkLayoutEngine (T-010)", () => {
-  const media = { width: 1000, height: 500 };
-  const watermark = { width: 400, height: 200 }; // 2:1 aspect ratio
-
-  it("preserves watermark aspect ratio and computes 5 position presets with margin", () => {
-    // scalePercent = 20% of media width (1000) => wmWidth = 200, wmHeight = 100
-    // marginPercent = 10% of min(1000, 500) = 50px
-    const topLeft = computePlacements(
-      media,
-      watermark,
-      makeConfig({ positionPreset: "top-left", scalePercent: 20, marginPercent: 10 })
-    );
-    expect(topLeft).toHaveLength(1);
-    expect(topLeft[0]).toMatchObject({
-      x: 50,
-      y: 50,
-      width: 200,
-      height: 100,
-      centerX: 150,
-      centerY: 100,
-    });
-
-    const topRight = computePlacements(
-      media,
-      watermark,
-      makeConfig({ positionPreset: "top-right", scalePercent: 20, marginPercent: 10 })
-    );
-    expect(topRight[0]).toMatchObject({
-      x: 750,
-      y: 50,
-      width: 200,
-      height: 100,
-    });
-
-    const bottomLeft = computePlacements(
-      media,
-      watermark,
-      makeConfig({ positionPreset: "bottom-left", scalePercent: 20, marginPercent: 10 })
-    );
-    expect(bottomLeft[0]).toMatchObject({
-      x: 50,
-      y: 350,
-      width: 200,
-      height: 100,
-    });
-
-    const bottomRight = computePlacements(
-      media,
-      watermark,
-      makeConfig({ positionPreset: "bottom-right", scalePercent: 20, marginPercent: 10 })
-    );
-    expect(bottomRight[0]).toMatchObject({
-      x: 750,
-      y: 350,
-      width: 200,
-      height: 100,
-    });
-
-    const center = computePlacements(
-      media,
-      watermark,
-      makeConfig({ positionPreset: "center", scalePercent: 20, marginPercent: 10 })
-    );
-    expect(center[0]).toMatchObject({
-      centerX: 500,
-      centerY: 250,
-      x: 400,
-      y: 200,
-    });
-  });
-
-  it("supports custom normalized coordinates (0..1), opacity, and rotation (-180..180)", () => {
-    const placements = computePlacements(
-      media,
-      watermark,
-      makeConfig({
-        positionPreset: "custom",
-        xRatio: 0.25,
-        yRatio: 0.6,
-        scalePercent: 30,
-        opacity: 40,
-        rotationDeg: -45,
-      })
-    );
-
-    expect(placements).toHaveLength(1);
-    expect(placements[0]).toMatchObject({
-      centerX: 250,
-      centerY: 300,
-      width: 300,
-      height: 150,
-      x: 100,
-      y: 225,
-      opacity: 0.4,
+describe("WatermarkConfig & validation (T-009)", () => {
+  it("parses valid defaults and clamps invalid ranges with Zod", () => {
+    const parsed = parseWatermarkConfig({
+      mode: "tiling",
+      scalePercent: 35,
+      opacity: 60,
       rotationDeg: -45,
+      tileSpacingPercent: 20,
     });
+
+    expect(parsed.mode).toBe("tiling");
+    expect(parsed.scalePercent).toBe(35);
+    expect(() => parseWatermarkConfig({ scalePercent: 2 })).toThrow();
+    expect(() => parseWatermarkConfig({ opacity: 120 })).toThrow();
+    expect(() => parseWatermarkConfig({ marginPercent: 25 })).toThrow();
   });
 
-  it("clamps out-of-range inputs and returns empty array for invalid dimensions", () => {
-    expect(computePlacements({ width: 0, height: 500 }, watermark, DEFAULT_WATERMARK_CONFIG)).toEqual([]);
-    expect(computePlacements(media, { width: 100, height: 0 }, DEFAULT_WATERMARK_CONFIG)).toEqual([]);
+  it("validates image size limits (100 MB source, 10 MB watermark) and MIME types", () => {
+    expect(
+      validateSourceImageFile({
+        type: "image/png",
+        size: MAX_IMAGE_UPLOAD_BYTES,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateSourceImageFile({
+        type: "image/png",
+        size: MAX_IMAGE_UPLOAD_BYTES + 1,
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateSourceImageFile({ type: "image/gif", size: 1024 }).valid,
+    ).toBe(false);
 
-    const clamped = computePlacements(
-      media,
-      watermark,
-      makeConfig({
-        positionPreset: "top-left",
-        scalePercent: 2, // clamps to 5% => width 50, height 25
-        marginPercent: 30, // clamps to 20% => 100px
-        opacity: 150, // clamps to 1
-        rotationDeg: -270, // clamps to -180
-      })
-    );
-    expect(clamped[0]).toMatchObject({
-      width: 50,
-      height: 25,
-      x: 100,
-      y: 100,
-      opacity: 1,
-      rotationDeg: -180,
-    });
-  });
-
-  it("generates repeating grid placements in Mode Tiling preserving aspect ratio", () => {
-    const looseTiling = computePlacements(
-      media,
-      watermark,
-      makeConfig({
-        mode: "tiling",
-        scalePercent: 20,
-        tileSpacingPercent: 40,
-        rotationDeg: -30,
-      })
-    );
-    const denseTiling = computePlacements(
-      media,
-      watermark,
-      makeConfig({
-        mode: "tiling",
-        scalePercent: 20,
-        tileSpacingPercent: 10,
-        rotationDeg: -30,
-      })
-    );
-
-    expect(looseTiling.length).toBeGreaterThan(3);
-    expect(denseTiling.length).toBeGreaterThan(looseTiling.length);
-    for (const tile of looseTiling) {
-      expect(tile.width).toBe(200);
-      expect(tile.height).toBe(100);
-      expect(tile.rotationDeg).toBe(-30);
-    }
-  });
-
-  it("converts pointer drag delta and resize delta accurately with clamping", () => {
-    const mediaRect = { left: 100, top: 50, width: 400, height: 200 };
-
-    const moved = pointerDeltaToNormalizedPos(
-      mediaRect,
-      { xRatio: 0.5, yRatio: 0.5 },
-      { x: 100, y: -50 }
-    );
-    expect(moved.xRatio).toBeCloseTo(0.75, 5);
-    expect(moved.yRatio).toBeCloseTo(0.25, 5);
-
-    const clampedMoved = pointerDeltaToNormalizedPos(
-      mediaRect,
-      { xRatio: 0.9, yRatio: 0.1 },
-      { x: 200, y: -200 }
-    );
-    expect(clampedMoved).toEqual({ xRatio: 1, yRatio: 0 });
-
-    const resized = resizeDeltaToScalePercent(mediaRect, 25, 40); // +10% of 400px
-    expect(resized).toBeCloseTo(35, 5);
-    expect(resizeDeltaToScalePercent(mediaRect, 10, -200)).toBe(5);
-    expect(resizeDeltaToScalePercent(mediaRect, 90, 200)).toBe(100);
+    expect(
+      validateWatermarkImageFile({
+        type: "image/webp",
+        size: MAX_PRESET_FILE_BYTES,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateWatermarkImageFile({
+        type: "image/png",
+        size: MAX_PRESET_FILE_BYTES + 1,
+      }).valid,
+    ).toBe(false);
   });
 });
 
+describe("WatermarkLayoutEngine (T-009)", () => {
+  const media = { width: 1920, height: 1080 };
+  const watermark = { width: 400, height: 200 };
+
+  it("preserves watermark aspect ratio on computeWatermarkDrawSize", () => {
+    const draw = computeWatermarkDrawSize(media, watermark, 25);
+    expect(draw.width).toBeCloseTo(480);
+    expect(draw.height).toBeCloseTo(240);
+  });
+
+  it("places Single mode accurately across presets with margin and custom coordinates", () => {
+    const topLeft = computePlacements(media, watermark, {
+      ...DEFAULT_WATERMARK_CONFIG,
+      mode: "single",
+      positionPreset: "top-left",
+      scalePercent: 20,
+      marginPercent: 5,
+    })[0];
+    expect(topLeft).toBeDefined();
+    // width = 384, height = 192, marginX = 96, marginY = 54 => centerX = 288, centerY = 150
+    expect(topLeft?.width).toBeCloseTo(384);
+    expect(topLeft?.height).toBeCloseTo(192);
+    expect(topLeft?.centerX).toBeCloseTo(288);
+    expect(topLeft?.centerY).toBeCloseTo(150);
+
+    const center = computePlacements(media, watermark, {
+      ...DEFAULT_WATERMARK_CONFIG,
+      mode: "single",
+      positionPreset: "center",
+    })[0];
+    expect(center).toBeDefined();
+    expect(center?.centerX).toBeCloseTo(960);
+    expect(center?.centerY).toBeCloseTo(540);
+
+    const custom = computePlacements(media, watermark, {
+      ...DEFAULT_WATERMARK_CONFIG,
+      mode: "single",
+      positionPreset: "custom",
+      xRatio: 0.25,
+      yRatio: 0.75,
+      rotationDeg: -45,
+      opacity: 50,
+    })[0];
+    expect(custom).toBeDefined();
+    expect(custom?.centerX).toBeCloseTo(480);
+    expect(custom?.centerY).toBeCloseTo(810);
+    expect(custom?.rotationRad).toBeCloseTo(-Math.PI / 4);
+    expect(custom?.alpha).toBeCloseTo(0.5);
+  });
+
+  it("generates staggered full-coverage placements in Tiling mode", () => {
+    const placements = computePlacements(media, watermark, {
+      ...DEFAULT_WATERMARK_CONFIG,
+      mode: "tiling",
+      scalePercent: 20,
+      tileSpacingPercent: 25,
+    });
+
+    expect(placements.length).toBeGreaterThanOrEqual(6);
+    const first = placements[0];
+    expect(first).toBeDefined();
+    expect(
+      placements.every((p) => p.width === first?.width && p.alpha === 0.78),
+    ).toBe(true);
+  });
+
+  it("clamps pointer drag and resize scale calculations safely", () => {
+    const rect = { left: 100, top: 50, width: 800, height: 400 };
+    expect(pointerDeltaToNormalizedPos(rect, { x: 500, y: 250 })).toEqual({
+      xRatio: 0.5,
+      yRatio: 0.5,
+    });
+    expect(pointerDeltaToNormalizedPos(rect, { x: -50, y: 900 })).toEqual({
+      xRatio: 0,
+      yRatio: 1,
+    });
+
+    const scale = computeResizeScalePercent(
+      rect,
+      { x: 500, y: 250 },
+      { x: 600, y: 250 },
+    );
+    expect(scale).toBe(25);
+  });
+});

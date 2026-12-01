@@ -1,4 +1,7 @@
-import type { WatermarkConfig } from "@/core/domain";
+import type {
+  WatermarkConfig,
+  WatermarkPositionPreset,
+} from "@/core/domain/watermark-config";
 
 export interface Dimensions {
   width: number;
@@ -12,190 +15,162 @@ export interface Rect {
   height: number;
 }
 
-export interface Point {
-  x: number;
-  y: number;
-}
-
 export interface WatermarkPlacement {
-  x: number;
-  y: number;
   centerX: number;
   centerY: number;
   width: number;
   height: number;
-  rotationDeg: number;
-  opacity: number;
+  rotationRad: number;
+  alpha: number;
 }
 
-const MAX_TILING_INSTANCES = 400;
-
-export function clamp(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
+function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function hasValidDimensions(dim: Dimensions): boolean {
-  return (
-    Number.isFinite(dim.width) &&
-    Number.isFinite(dim.height) &&
-    dim.width > 0 &&
-    dim.height > 0
-  );
-}
-
 /**
- * Computes rendered watermark pixel dimensions preserving original aspect ratio.
+ * Computes rendered watermark pixel dimensions while preserving original aspect ratio.
  */
-export function computeWatermarkBox(
+export function computeWatermarkDrawSize(
   mediaDim: Dimensions,
   watermarkDim: Dimensions,
-  scalePercent: number
+  scalePercent: number,
 ): Dimensions {
-  if (!hasValidDimensions(mediaDim) || !hasValidDimensions(watermarkDim)) {
-    return { width: 0, height: 0 };
-  }
-  const safeScale = clamp(scalePercent, 5, 100);
-  const width = (safeScale / 100) * mediaDim.width;
-  const height = width * (watermarkDim.height / watermarkDim.width);
+  const safeMediaWidth = Math.max(1, mediaDim.width);
+  const safeWmWidth = Math.max(1, watermarkDim.width);
+  const safeWmHeight = Math.max(1, watermarkDim.height);
+  const aspectRatio = safeWmHeight / safeWmWidth;
+  const clampedScale = clamp(scalePercent, 5, 100);
+
+  const width = (safeMediaWidth * clampedScale) / 100;
+  const height = width * aspectRatio;
   return { width, height };
 }
 
 /**
- * Resolves normalized center coordinates (xRatio, yRatio in 0..1) for Mode Single.
+ * Converts a semantic position preset and margin percentage into normalized center coordinates (0..1).
  */
-export function computeSingleCenterRatios(
+export function presetToNormalizedCenter(
+  preset: Exclude<WatermarkPositionPreset, "custom">,
   mediaDim: Dimensions,
-  wmBox: Dimensions,
-  config: Pick<
-    WatermarkConfig,
-    "positionPreset" | "xRatio" | "yRatio" | "marginPercent"
-  >
+  drawDim: Dimensions,
+  marginPercent: number,
 ): { xRatio: number; yRatio: number } {
-  if (!hasValidDimensions(mediaDim)) {
-    return { xRatio: 0.5, yRatio: 0.5 };
-  }
+  const safeW = Math.max(1, mediaDim.width);
+  const safeH = Math.max(1, mediaDim.height);
+  const marginX = safeW * (clamp(marginPercent, 0, 20) / 100);
+  const marginY = safeH * (clamp(marginPercent, 0, 20) / 100);
 
-  if (config.positionPreset === "custom") {
-    return {
-      xRatio: clamp(config.xRatio, 0, 1),
-      yRatio: clamp(config.yRatio, 0, 1),
-    };
-  }
+  const leftX = clamp((marginX + drawDim.width / 2) / safeW, 0, 1);
+  const rightX = clamp((safeW - marginX - drawDim.width / 2) / safeW, 0, 1);
+  const topY = clamp((marginY + drawDim.height / 2) / safeH, 0, 1);
+  const bottomY = clamp((safeH - marginY - drawDim.height / 2) / safeH, 0, 1);
 
-  if (config.positionPreset === "center") {
-    return { xRatio: 0.5, yRatio: 0.5 };
-  }
+  const horizontalMap: Record<WatermarkPositionPreset, number> = {
+    "top-left": leftX,
+    "middle-left": leftX,
+    "bottom-left": leftX,
+    "top-center": 0.5,
+    center: 0.5,
+    "bottom-center": 0.5,
+    "top-right": rightX,
+    "middle-right": rightX,
+    "bottom-right": rightX,
+    custom: 0.5,
+  };
 
-  const safeMarginPct = clamp(config.marginPercent, 0, 20);
-  const marginPx = (safeMarginPct / 100) * Math.min(mediaDim.width, mediaDim.height);
-
-  const halfW = wmBox.width / 2;
-  const halfH = wmBox.height / 2;
-
-  const leftCenter = clamp(marginPx + halfW, 0, mediaDim.width);
-  const rightCenter = clamp(mediaDim.width - marginPx - halfW, 0, mediaDim.width);
-  const topCenter = clamp(marginPx + halfH, 0, mediaDim.height);
-  const bottomCenter = clamp(mediaDim.height - marginPx - halfH, 0, mediaDim.height);
-
-  let cx = mediaDim.width / 2;
-  let cy = mediaDim.height / 2;
-
-  switch (config.positionPreset) {
-    case "top-left":
-      cx = leftCenter;
-      cy = topCenter;
-      break;
-    case "top-right":
-      cx = rightCenter;
-      cy = topCenter;
-      break;
-    case "bottom-left":
-      cx = leftCenter;
-      cy = bottomCenter;
-      break;
-    case "bottom-right":
-      cx = rightCenter;
-      cy = bottomCenter;
-      break;
-  }
+  const verticalMap: Record<WatermarkPositionPreset, number> = {
+    "top-left": topY,
+    "top-center": topY,
+    "top-right": topY,
+    "middle-left": 0.5,
+    center: 0.5,
+    "middle-right": 0.5,
+    "bottom-left": bottomY,
+    "bottom-center": bottomY,
+    "bottom-right": bottomY,
+    custom: 0.5,
+  };
 
   return {
-    xRatio: clamp(cx / mediaDim.width, 0, 1),
-    yRatio: clamp(cy / mediaDim.height, 0, 1),
+    xRatio: horizontalMap[preset],
+    yRatio: verticalMap[preset],
   };
 }
 
 /**
- * Single source of truth for computing watermark placements across preview,
- * Canvas image export, and FFmpeg video PNG overlay generation.
+ * Single source of truth computing exact watermark placements for live preview,
+ * full-res Canvas export, and transparent video overlay generation.
  */
 export function computePlacements(
   mediaDim: Dimensions,
   watermarkDim: Dimensions,
-  config: WatermarkConfig
+  config: WatermarkConfig,
 ): WatermarkPlacement[] {
-  if (!hasValidDimensions(mediaDim) || !hasValidDimensions(watermarkDim)) {
-    return [];
-  }
-
-  const wmBox = computeWatermarkBox(mediaDim, watermarkDim, config.scalePercent);
-  if (!hasValidDimensions(wmBox)) {
-    return [];
-  }
-
-  const opacity = clamp(config.opacity, 0, 100) / 100;
-  const rotationDeg = clamp(config.rotationDeg, -180, 180);
+  const drawSize = computeWatermarkDrawSize(
+    mediaDim,
+    watermarkDim,
+    config.scalePercent,
+  );
+  const rotationRad = (config.rotationDeg * Math.PI) / 180;
+  const alpha = clamp(config.opacity, 0, 100) / 100;
 
   if (config.mode === "single") {
-    const { xRatio, yRatio } = computeSingleCenterRatios(mediaDim, wmBox, config);
-    const centerX = xRatio * mediaDim.width;
-    const centerY = yRatio * mediaDim.height;
+    const anchor =
+      config.positionPreset === "custom"
+        ? {
+            xRatio: clamp(config.xRatio, 0, 1),
+            yRatio: clamp(config.yRatio, 0, 1),
+          }
+        : presetToNormalizedCenter(
+            config.positionPreset,
+            mediaDim,
+            drawSize,
+            config.marginPercent,
+          );
 
     return [
       {
-        x: centerX - wmBox.width / 2,
-        y: centerY - wmBox.height / 2,
-        centerX,
-        centerY,
-        width: wmBox.width,
-        height: wmBox.height,
-        rotationDeg,
-        opacity,
+        centerX: anchor.xRatio * mediaDim.width,
+        centerY: anchor.yRatio * mediaDim.height,
+        width: drawSize.width,
+        height: drawSize.height,
+        rotationRad,
+        alpha,
       },
     ];
   }
 
-  // Mode Tiling: staggered grid covering the entire media surface even under rotation
-  const spacingPct = clamp(config.tileSpacingPercent, 5, 100);
-  const spacingPx = (spacingPct / 100) * Math.min(mediaDim.width, mediaDim.height);
-  const stepX = Math.max(wmBox.width + spacingPx, 16);
-  const stepY = Math.max(wmBox.height + spacingPx, 16);
-  const bleed = Math.hypot(wmBox.width, wmBox.height);
+  const gapPx = Math.max(
+    8,
+    mediaDim.width * (clamp(config.tileSpacingPercent, 5, 100) / 100),
+  );
+  const stepX = Math.max(24, drawSize.width + gapPx);
+  const stepY = Math.max(24, drawSize.height + gapPx * 0.85);
+
+  const marginX =
+    mediaDim.width * (clamp(config.marginPercent, 0, 20) / 100);
+  const marginY =
+    mediaDim.height * (clamp(config.marginPercent, 0, 20) / 100);
+
+  const startX = -stepX + marginX;
+  const endX = mediaDim.width + stepX - marginX;
+  const startY = -stepY + marginY;
+  const endY = mediaDim.height + stepY - marginY;
 
   const placements: WatermarkPlacement[] = [];
   let rowIndex = 0;
 
-  for (
-    let cy = -bleed * 0.5 + wmBox.height / 2;
-    cy <= mediaDim.height + bleed * 0.5 && placements.length < MAX_TILING_INSTANCES;
-    cy += stepY
-  ) {
+  for (let y = startY; y <= endY; y += stepY) {
     const rowOffset = rowIndex % 2 === 1 ? stepX * 0.5 : 0;
-    for (
-      let cx = -bleed * 0.5 - stepX * 0.5 + rowOffset + wmBox.width / 2;
-      cx <= mediaDim.width + bleed * 0.5 && placements.length < MAX_TILING_INSTANCES;
-      cx += stepX
-    ) {
+    for (let x = startX + rowOffset; x <= endX; x += stepX) {
       placements.push({
-        x: cx - wmBox.width / 2,
-        y: cy - wmBox.height / 2,
-        centerX: cx,
-        centerY: cy,
-        width: wmBox.width,
-        height: wmBox.height,
-        rotationDeg,
-        opacity,
+        centerX: x,
+        centerY: y,
+        width: drawSize.width,
+        height: drawSize.height,
+        rotationRad,
+        alpha,
       });
     }
     rowIndex += 1;
@@ -205,55 +180,31 @@ export function computePlacements(
 }
 
 /**
- * Converts a pointer drag delta in preview pixels into normalized (0..1) center ratios.
+ * Converts a pointer position over a displayed media stage into normalized coordinates (0..1).
  */
 export function pointerDeltaToNormalizedPos(
   mediaRect: Rect,
-  currentPos: Pick<WatermarkConfig, "xRatio" | "yRatio">,
-  deltaPx: Point
+  pointerPos: { x: number; y: number },
 ): { xRatio: number; yRatio: number } {
-  if (mediaRect.width <= 0 || mediaRect.height <= 0) {
-    return {
-      xRatio: clamp(currentPos.xRatio, 0, 1),
-      yRatio: clamp(currentPos.yRatio, 0, 1),
-    };
-  }
+  const safeW = Math.max(1, mediaRect.width);
+  const safeH = Math.max(1, mediaRect.height);
 
   return {
-    xRatio: clamp(currentPos.xRatio + deltaPx.x / mediaRect.width, 0, 1),
-    yRatio: clamp(currentPos.yRatio + deltaPx.y / mediaRect.height, 0, 1),
+    xRatio: clamp((pointerPos.x - mediaRect.left) / safeW, 0, 1),
+    yRatio: clamp((pointerPos.y - mediaRect.top) / safeH, 0, 1),
   };
 }
 
 /**
- * Converts an absolute pointer coordinate on the preview element into normalized (0..1) ratios.
+ * Computes a clamped scale percentage (5..100%) when dragging a watermark resize corner handle.
  */
-export function pointerPointToNormalizedPos(
+export function computeResizeScalePercent(
   mediaRect: Rect,
-  pointerPos: Point
-): { xRatio: number; yRatio: number } {
-  if (mediaRect.width <= 0 || mediaRect.height <= 0) {
-    return { xRatio: 0.5, yRatio: 0.5 };
-  }
-
-  return {
-    xRatio: clamp((pointerPos.x - mediaRect.left) / mediaRect.width, 0, 1),
-    yRatio: clamp((pointerPos.y - mediaRect.top) / mediaRect.height, 0, 1),
-  };
-}
-
-/**
- * Converts a corner resize drag width delta into a clamped scalePercent (5..100).
- */
-export function resizeDeltaToScalePercent(
-  mediaRect: Rect,
-  currentScalePercent: number,
-  deltaWidthPx: number
+  watermarkCenterPx: { x: number; y: number },
+  pointerPos: { x: number; y: number },
 ): number {
-  if (mediaRect.width <= 0) {
-    return clamp(currentScalePercent, 5, 100);
-  }
-  const deltaPct = (deltaWidthPx / mediaRect.width) * 100;
-  return Number(clamp(currentScalePercent + deltaPct, 5, 100).toFixed(2));
+  const safeW = Math.max(1, mediaRect.width);
+  const halfWidthPx = Math.abs(pointerPos.x - watermarkCenterPx.x);
+  const nextScale = ((halfWidthPx * 2) / safeW) * 100;
+  return Math.round(clamp(nextScale, 5, 100));
 }
-

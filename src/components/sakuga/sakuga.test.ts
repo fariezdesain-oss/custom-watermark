@@ -1,0 +1,43 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const rootDir = process.cwd();
+
+describe("Anime Cel-Shaded & Sakuga VFX foundation (T-002)", () => {
+  it("keeps verbatim Sakuga button.js and slider.js in public/", () => {
+    const buttonJs = readFileSync(path.join(rootDir, "public", "button.js"), "utf8");
+    const sliderJs = readFileSync(path.join(rootDir, "public", "slider.js"), "utf8");
+
+    expect(buttonJs).toContain("fx.define('sakuga-button', SakugaButton)");
+    expect(buttonJs).toContain("SakugaButton");
+    expect(sliderJs).toContain("fx.define('sakuga-slider', SakugaSlider)");
+    expect(sliderJs).toContain("SakugaSlider");
+  });
+
+  it("loads /button.js and /slider.js in layout.tsx via plain defer scripts", () => {
+    const layoutSource = readFileSync(
+      path.join(rootDir, "src", "app", "layout.tsx"),
+      "utf8",
+    );
+
+    expect(layoutSource).toContain('<script src="/button.js" defer />');
+    expect(layoutSource).toContain('<script src="/slider.js" defer />');
+    expect(layoutSource).not.toContain('type="module"');
+  });
+
+  it("defines Anime Cel-Shaded Light/Dark tokens and Sakuga CSS variables", () => {
+    const css = readFileSync(
+      path.join(rootDir, "src", "app", "globals.css"),
+      "utf8",
+    );
+
+    expect(css).toContain("--vk-color-bg: #FFF8F3");
+    expect(css).toContain("--vk-color-bg: #13112B");
+    expect(css).toContain("--sk-acc: #FF5FA8");
+    expect(css).toContain("--sk-pri: #8F8DF7");
+    expect(css).toContain("--sk-slider-width: 100%");
+    expect(css).toContain("prefers-reduced-motion: reduce");
+    expect(css).not.toContain("\u2014");
+  });
+});

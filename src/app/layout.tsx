@@ -39,9 +39,16 @@ export default function RootLayout({
   return (
     <html
       lang="id"
+      data-theme="system"
+      suppressHydrationWarning
       className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="anime-halftone-bg min-h-screen antialiased">
+        {children}
+        {/* Plain script tags (non-module) as required by Sakuga VFX */}
+        <script src="/button.js" defer />
+        <script src="/slider.js" defer />
+      </body>
     </html>
   );
 }

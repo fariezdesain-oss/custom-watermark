@@ -1,30 +1,10 @@
-import "../../editor.css";
-import type { Metadata } from "next";
-import { VideoEditorClient } from "@/components/editor/VideoEditorClient";
-import { loadEditorInitialContext } from "@/server/editor-context";
-
-export const metadata: Metadata = {
-  title: "Editor Watermark Video",
-};
+import { VideoEditorWorkspace } from "@/components/editor/VideoEditorWorkspace";
+import { requirePageSession } from "@/server/auth/route-guard";
 
 export const dynamic = "force-dynamic";
 
-export default async function VideoEditorPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ guest?: string; preset?: string }>;
-}) {
-  const params = await searchParams;
-  const ctx = await loadEditorInitialContext(params);
+export default async function VideoEditorPage() {
+  await requirePageSession("/editor/video");
 
-  return (
-    <VideoEditorClient
-      isAuthenticated={ctx.isAuthenticated}
-      initialGuestMode={ctx.isGuestMode}
-      initialConfig={ctx.initialConfig}
-      initialAutoSave={ctx.initialAutoSave}
-      initialPresets={ctx.initialPresets}
-      initialPresetId={ctx.initialPresetId}
-    />
-  );
+  return <VideoEditorWorkspace />;
 }

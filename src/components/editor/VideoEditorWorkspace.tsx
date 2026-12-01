@@ -1,0 +1,628 @@
+"use client";
+
+import Link from "next/link";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  Upload,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
+import { StudioTopbar } from "@/components/layout/StudioTopbar";
+import {
+  SakugaButton,
+  type SakugaButtonHandle,
+} from "@/components/sakuga/SakugaButton";
+import {
+  DEFAULT_WATERMARK_CONFIG,
+  validateWatermarkImageFile,
+  type WatermarkConfig,
+} from "@/core/domain/watermark-config";
+import {
+  evaluateVideoAdvisory,
+  getSharedVideoEngine,
+  validateSourceVideoFile,
+} from "@/core/media/ffmpeg-engine";
+import { useStudioTheme } from "@/lib/theme";
+import {
+  InteractiveWatermarkStage,
+  type StageMediaSource,
+  type StageWatermarkAsset,
+} from "./InteractiveWatermarkStage";
+import { WatermarkControlsPanel } from "./WatermarkControlsPanel";
+import type { ImageEditorPresetChip } from "./ImageEditorWorkspace";
+
+export interface VideoEditorWorkspaceProps {
+  initialConfig?: WatermarkConfig;
+  initialPresets?: ImageEditorPresetChip[];
+  quotaSummaryLabel?: string;
+}
+
+function formatDuration(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function readVideoMetadata(
+  file: Blob,
+): Promise<{ width: number; height: number; duration: number }> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const dims = {
+        width: video.videoWidth || 1280,
+        height: video.videoHeight || 720,
+        duration: Number.isFinite(video.duration) ? video.duration : 0,
+      };
+      URL.revokeObjectURL(url);
+      resolve(dims);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Metadata video gagal dibaca browser."));
+    };
+    video.src = url;
+  });
+}
+
+async function readLogoDimensions(
+  file: Blob,
+): Promise<{ width: number; height: number }> {
+  if (typeof createImageBitmap === "function") {
+    const bmp = await createImageBitmap(file);
+    const dims = { width: bmp.width, height: bmp.height };
+    bmp.close();
+    return dims;
+  }
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Gagal membaca ukuran watermark."));
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * Client-side Video Watermark Editor at `/editor/video` using self-hosted FFmpeg.wasm.
+ */
+export function VideoEditorWorkspace({
+  initialConfig = DEFAULT_WATERMARK_CONFIG,
+  initialPresets = [],
+  quotaSummaryLabel = "Kuota: 0 / 250 MB",
+}: VideoEditorWorkspaceProps) {
+  const { theme, toggleLightDark } = useStudioTheme();
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const watermarkInputRef = useRef<HTMLInputElement | null>(null);
+  const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
+  const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
+
+  const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [durationSec, setDurationSec] = useState(0);
+  const [mediaPreview, setMediaPreview] = useState<StageMediaSource | null>(null);
+  const [watermarkBlob, setWatermarkBlob] = useState<Blob | null>(null);
+  const [watermarkPreview, setWatermarkPreview] =
+    useState<StageWatermarkAsset | null>(null);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [presets] = useState<ImageEditorPresetChip[]>(initialPresets);
+
+  const [advisoryWarnings, setAdvisoryWarnings] = useState<string[]>([]);
+  const [progressPercent, setProgressPercent] = useState(0);
+  const [isRendering, setIsRendering] = useState(false);
+  const [statusState, setStatusState] = useState<
+    "empty" | "ready" | "loading" | "success" | "error"
+  >("empty");
+  const [statusMessage, setStatusMessage] = useState<string>(
+    "Pilih file video MP4, WebM, atau MOV dari perangkat untuk menampilkan pratinjau.",
+  );
+  const [renderedVideoBlob, setRenderedVideoBlob] = useState<Blob | null>(null);
+
+  const videoUrlRef = useRef<string | null>(null);
+  const wmUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+      if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
+    };
+  }, []);
+
+  const handleVideoSelected = useCallback(async (file: File) => {
+    const check = validateSourceVideoFile(file);
+    if (!check.valid) {
+      setStatusState("error");
+      setStatusMessage(check.error ?? "File video tidak valid.");
+      return;
+    }
+
+    try {
+      const meta = await readVideoMetadata(file);
+      if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
+      const nextUrl = URL.createObjectURL(file);
+      videoUrlRef.current = nextUrl;
+
+      setVideoFile(file);
+      setDurationSec(meta.duration);
+      setMediaPreview({
+        kind: "video",
+        url: nextUrl,
+        width: meta.width,
+        height: meta.height,
+        filename: file.name,
+        sizeLabel: formatMb(file.size),
+      });
+      setRenderedVideoBlob(null);
+      setProgressPercent(0);
+
+      const advisory = evaluateVideoAdvisory({
+        sizeBytes: file.size,
+        durationSeconds: meta.duration,
+        width: meta.width,
+        height: meta.height,
+      });
+      setAdvisoryWarnings(advisory.warnings);
+
+      setStatusState("ready");
+      setStatusMessage(
+        "Video siap. Sesuaikan overlay watermark lalu tekan Export Video MP4.",
+      );
+    } catch {
+      setStatusState("error");
+      setStatusMessage("Gagal membaca metadata video di browser.");
+    }
+  }, []);
+
+  const handleWatermarkSelected = useCallback(async (file: File) => {
+    const check = validateWatermarkImageFile(file);
+    if (!check.valid) {
+      setStatusState("error");
+      setStatusMessage(check.error ?? "Logo watermark tidak valid.");
+      return;
+    }
+
+    try {
+      const dims = await readLogoDimensions(file);
+      if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
+      const nextUrl = URL.createObjectURL(file);
+      wmUrlRef.current = nextUrl;
+
+      setActivePresetId(null);
+      setWatermarkBlob(file);
+      setWatermarkPreview({
+        url: nextUrl,
+        width: dims.width,
+        height: dims.height,
+        name: file.name,
+      });
+      setStatusState("ready");
+      setStatusMessage("Watermark siap ditempelkan ke seluruh durasi video.");
+    } catch {
+      setStatusState("error");
+      setStatusMessage("Gagal memuat logo watermark.");
+    }
+  }, []);
+
+  const handleSelectPreset = useCallback(
+    async (preset: ImageEditorPresetChip) => {
+      setStatusState("loading");
+      setStatusMessage(`Memuat preset "${preset.name}"...`);
+      try {
+        const res = await fetch(preset.previewUrl);
+        if (!res.ok) throw new Error("Fetch failed");
+        const blob = await res.blob();
+        if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
+        const objectUrl = URL.createObjectURL(blob);
+        wmUrlRef.current = objectUrl;
+
+        setActivePresetId(preset.id);
+        setWatermarkBlob(blob);
+        setWatermarkPreview({
+          url: objectUrl,
+          width: preset.width,
+          height: preset.height,
+          name: preset.name,
+        });
+        setStatusState("ready");
+        setStatusMessage(`Preset "${preset.name}" siap dipakai pada video.`);
+      } catch {
+        setStatusState("error");
+        setStatusMessage("Gagal memuat preset watermark dari akun.");
+      }
+    },
+    [],
+  );
+
+  const handleRenderVideo = async () => {
+    if (!videoFile || !mediaPreview || !watermarkBlob) {
+      setStatusState("error");
+      setStatusMessage(
+        "Pilih file video sumber dan logo watermark sebelum memulai render MP4.",
+      );
+      return;
+    }
+
+    const engine = getSharedVideoEngine();
+    setIsRendering(true);
+    setProgressPercent(2);
+    setRenderedVideoBlob(null);
+    setStatusState("loading");
+    setStatusMessage(
+      "Memuat engine /vendor/ffmpeg/ secara lokal (lazy-load + Cache Storage)...",
+    );
+
+    try {
+      const rendered = await engine.processVideoWatermark({
+        videoFile,
+        videoWidth: mediaPreview.width,
+        videoHeight: mediaPreview.height,
+        watermarkFile: watermarkBlob,
+        config,
+        onProgress: setProgressPercent,
+        onStatus: setStatusMessage,
+      });
+
+      setRenderedVideoBlob(rendered.outputBlob);
+      setProgressPercent(100);
+      setStatusState("success");
+      setStatusMessage(
+        `Export MP4 selesai (${formatMb(rendered.outputBlob.size)}). Klik Download MP4 untuk mengunduh langsung.`,
+      );
+      exportBtnRef.current?.done(1.8);
+    } catch (error) {
+      setStatusState("error");
+      setStatusMessage(
+        error instanceof Error
+          ? error.message
+          : "Proses render video gagal atau dibatalkan.",
+      );
+    } finally {
+      setIsRendering(false);
+    }
+  };
+
+  const handleCancelRender = () => {
+    const engine = getSharedVideoEngine();
+    engine.cancel();
+    setIsRendering(false);
+    setProgressPercent(0);
+    setStatusState("error");
+    setStatusMessage("Render video dibatalkan dan worker FFmpeg telah dihentikan.");
+  };
+
+  const handleDownloadMp4 = () => {
+    if (!renderedVideoBlob || !videoFile) return;
+    const stem = videoFile.name.replace(/\.[^.]+$/, "") || "video-watermarked";
+    const url = URL.createObjectURL(renderedVideoBlob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${stem}-watermarked.mp4`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  const onVideoInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) void handleVideoSelected(file);
+    e.target.value = "";
+  };
+
+  const onWatermarkInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) void handleWatermarkSelected(file);
+    e.target.value = "";
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <StudioTopbar
+        theme={theme}
+        onToggleTheme={toggleLightDark}
+        rightSlot={
+          <Link
+            href="/history"
+            className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+          >
+            <span className="cel-mono">{quotaSummaryLabel}</span>
+          </Link>
+        }
+      />
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1
+              className="text-2xl font-extrabold"
+              style={{ fontFamily: "var(--vk-font-display)" }}
+            >
+              Editor Watermark Video
+            </h1>
+            <p className="mt-1 text-sm text-[var(--vk-color-muted)]">
+              Menempelkan watermark di seluruh durasi video menjadi MP4 langsung
+              di browser memakai FFmpeg.wasm tertanam (/vendor/ffmpeg/).
+            </p>
+          </div>
+
+          <Link
+            href="/editor"
+            className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+          >
+            Kembali ke Editor Gambar
+          </Link>
+        </div>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_372px]">
+          <div className="grid gap-4">
+            <div
+              data-state="warning"
+              className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-xs sm:text-sm"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vk-color-warning)]"
+                aria-hidden="true"
+              />
+              <div>
+                <strong>Peringatan performa perangkat (opsional):</strong>{" "}
+                {advisoryWarnings.length > 0
+                  ? advisoryWarnings.join(" ")
+                  : "Video beresolusi 4K, berukuran di atas 100 MB, atau berdurasi di atas 3 menit memakan RAM dan waktu proses lebih lama di perangkat standar. Anda tetap dapat melanjutkan ekspor."}
+              </div>
+            </div>
+
+            <InteractiveWatermarkStage
+              media={mediaPreview}
+              watermark={watermarkPreview}
+              config={config}
+              zoomPercent={zoomPercent}
+              onZoomChange={setZoomPercent}
+              onConfigInput={setConfig}
+              onConfigCommit={setConfig}
+              videoRef={videoPreviewRef}
+              emptyTitle="Belum ada video dipilih"
+              emptyDescription="Pilih file video MP4, WebM, atau MOV lokal untuk menampilkan preview dengan overlay watermark."
+              onPickMediaClick={() => videoInputRef.current?.click()}
+            />
+
+            <div className="cel-card grid gap-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="cel-badge">
+                  Durasi Penuh 00:00 s.d. {formatDuration(durationSec)}
+                </span>
+                <span className="cel-mono font-semibold text-[var(--vk-color-muted)]">
+                  Overlay aktif sepanjang durasi · Engine: /vendor/ffmpeg/
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <strong className="text-sm font-extrabold">
+                    Status Render MP4 (FFmpeg.wasm Client-Side)
+                  </strong>
+                  <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
+                    {statusMessage}
+                  </p>
+                </div>
+                <span className="cel-mono text-sm font-extrabold">
+                  {progressPercent}%
+                </span>
+              </div>
+
+              <div
+                role="progressbar"
+                aria-label="Progres render video MP4"
+                aria-valuenow={progressPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="h-3 overflow-hidden rounded-full border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)]"
+              >
+                <div
+                  className="h-full rounded-full bg-[var(--sk-acc)] transition-all duration-200"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!isRendering}
+                  onClick={handleCancelRender}
+                  className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-extrabold text-[var(--vk-color-danger)] disabled:opacity-45"
+                >
+                  Batalkan Proses
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!renderedVideoBlob}
+                    onClick={handleDownloadMp4}
+                    className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-4 text-xs font-extrabold text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-45"
+                  >
+                    Download MP4
+                  </button>
+                  <Link
+                    href="/history"
+                    className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline"
+                  >
+                    Lihat Riwayat
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {statusState === "error" ? (
+              <div
+                data-state="error"
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-danger)]/10 p-3.5 text-sm text-[var(--vk-color-danger)]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{statusMessage}</span>
+              </div>
+            ) : statusState === "loading" ? (
+              <div
+                data-state="loading"
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
+              >
+                <Loader2
+                  className="mt-0.5 h-4 w-4 shrink-0 animate-spin"
+                  aria-hidden="true"
+                />
+                <span>{statusMessage}</span>
+              </div>
+            ) : statusState === "success" ? (
+              <div
+                data-state="success"
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] p-3.5 text-sm"
+              >
+                <CheckCircle2
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vk-color-success)]"
+                  aria-hidden="true"
+                />
+                <span>{statusMessage}</span>
+              </div>
+            ) : null}
+          </div>
+
+          <aside
+            aria-label="Panel kontrol watermark video"
+            className="cel-card grid gap-5 p-5"
+          >
+            <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold">
+                  1. Video &amp; Watermark Custom
+                </h2>
+                <span className="cel-mono text-xs text-[var(--vk-color-muted)]">
+                  MP4 / WebM / MOV
+                </span>
+              </div>
+
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                className="sr-only"
+                aria-label="Upload file video sumber"
+                onChange={onVideoInputChange}
+              />
+              <input
+                ref={watermarkInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                aria-label="Upload logo watermark video"
+                onChange={onWatermarkInputChange}
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => videoInputRef.current?.click()}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Pilih Video</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => watermarkInputRef.current?.click()}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Upload Logo</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs font-bold">Preset Akun</span>
+                <Link
+                  href="/presets"
+                  className="text-xs font-semibold text-[var(--vk-color-muted)] underline"
+                >
+                  Kelola Preset
+                </Link>
+              </div>
+
+              {presets.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {presets.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => void handleSelectPreset(preset)}
+                      className={`min-h-9 rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${
+                        activePresetId === preset.id
+                          ? "bg-[#FFE4F1] text-[#1D1A4A] shadow-[3px_3px_0_#FF5FA8]"
+                          : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_2px_0_var(--sk-soft)]"
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--vk-color-muted)]">
+                  Unggah watermark PNG transparan atau muat preset tersimpan
+                  akun Anda.
+                </p>
+              )}
+            </div>
+
+            <WatermarkControlsPanel
+              config={config}
+              onConfigInput={setConfig}
+              onConfigCommit={setConfig}
+              disabled={isRendering}
+            />
+
+            <div className="grid gap-3">
+              <h3 className="text-sm font-extrabold">4. Export Video MP4</h3>
+              <p className="text-xs text-[var(--vk-color-muted)]">
+                Batas simpan ke akun maksimal 100 MB per file hasil di bucket
+                privat R2/B2. Unduh lokal tetap tersedia untuk ukuran berapa
+                pun.
+              </p>
+
+              <SakugaButton
+                ref={exportBtnRef}
+                variant="primary"
+                fullWidth
+                disabled={isRendering || !videoFile || !watermarkBlob}
+                onClick={handleRenderVideo}
+              >
+                {isRendering ? "Merender Video MP4..." : "Export Video MP4"}
+              </SakugaButton>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  );
+}

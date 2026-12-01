@@ -13,7 +13,21 @@ import {
 } from "./ffmpeg-engine";
 
 describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
-  it("bundles ffmpeg-core.js and ffmpeg-core.wasm locally under public/vendor/ffmpeg/", () => {
+  it("bundles ffmpeg.js, 814.ffmpeg.js, ffmpeg-core.js, and ffmpeg-core.wasm locally under public/vendor/ffmpeg/", () => {
+    const wrapperFile = path.join(
+      process.cwd(),
+      "public",
+      "vendor",
+      "ffmpeg",
+      "ffmpeg.js",
+    );
+    const workerChunkFile = path.join(
+      process.cwd(),
+      "public",
+      "vendor",
+      "ffmpeg",
+      "814.ffmpeg.js",
+    );
     const coreFile = path.join(
       process.cwd(),
       "public",
@@ -29,6 +43,8 @@ describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
       "ffmpeg-core.wasm",
     );
 
+    expect(existsSync(wrapperFile)).toBe(true);
+    expect(existsSync(workerChunkFile)).toBe(true);
     expect(existsSync(coreFile)).toBe(true);
     expect(existsSync(wasmFile)).toBe(true);
     expect(FFMPEG_CORE_PATH).toBe("/vendor/ffmpeg/ffmpeg-core.js");

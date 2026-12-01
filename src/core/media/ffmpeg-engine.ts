@@ -2,6 +2,7 @@ import { ALLOWED_VIDEO_MIME_TYPES } from "@/core/constants";
 import type { WatermarkConfig } from "@/core/domain/watermark-config";
 import { renderWatermarkOverlayPng } from "@/core/media/canvas-engine";
 
+export const FFMPEG_WRAPPER_PATH = "/vendor/ffmpeg/ffmpeg.js";
 export const FFMPEG_CORE_PATH = "/vendor/ffmpeg/ffmpeg-core.js";
 export const FFMPEG_WASM_PATH = "/vendor/ffmpeg/ffmpeg-core.wasm";
 export const FFMPEG_VENDOR_CACHE_NAME = "wm-studio-ffmpeg-vendor-v1";
@@ -202,9 +203,55 @@ async function fetchWithCacheStorage(
   return URL.createObjectURL(blob);
 }
 
+async function loadSelfHostedFfmpegScript(): Promise<void> {
+  if (typeof window === "undefined") {
+    throw new Error("FFmpeg.wasm hanya tersedia di browser.");
+  }
+  const win = window as Window & {
+    FFmpegWASM?: { FFmpeg: new () => FfmpegInstanceLike };
+  };
+  if (win.FFmpegWASM?.FFmpeg) {
+    return;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${FFMPEG_WRAPPER_PATH}"]`,
+    );
+    if (existing) {
+      if (win.FFmpegWASM?.FFmpeg) {
+        resolve();
+        return;
+      }
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener(
+        "error",
+        () => reject(new Error("Gagal memuat /vendor/ffmpeg/ffmpeg.js.")),
+        { once: true },
+      );
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = FFMPEG_WRAPPER_PATH;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () =>
+      reject(new Error("Gagal memuat /vendor/ffmpeg/ffmpeg.js."));
+    document.head.appendChild(script);
+  });
+}
+
 async function defaultCreateInstance(): Promise<FfmpegInstanceLike> {
-  const { FFmpeg } = await import("@ffmpeg/ffmpeg");
-  return new FFmpeg() as unknown as FfmpegInstanceLike;
+  await loadSelfHostedFfmpegScript();
+  const win = window as Window & {
+    FFmpegWASM?: { FFmpeg: new () => FfmpegInstanceLike };
+  };
+  const FfmpegCtor = win.FFmpegWASM?.FFmpeg;
+  if (!FfmpegCtor) {
+    throw new Error("Engine FFmpeg lokal gagal diinisialisasi di browser.");
+  }
+  return new FfmpegCtor();
 }
 
 const DEFAULT_RUNTIME_DEPS: FfmpegRuntimeDeps = {

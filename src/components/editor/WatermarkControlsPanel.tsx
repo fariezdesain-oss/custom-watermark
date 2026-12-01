@@ -1,315 +1,216 @@
 "use client";
 
-import React from "react";
-import Link from "next/link";
-import type { PositionPreset, WatermarkConfig } from "@/core/domain";
-import { NbButton, NbCard, NbCardHead } from "@/components/ui";
+import { SakugaSlider } from "@/components/sakuga/SakugaSlider";
+import type {
+  WatermarkConfig,
+  WatermarkPositionPreset,
+} from "@/core/domain/watermark-config";
 
-export interface EditorPresetSummary {
-  id: string;
-  name: string;
-  is_default: boolean;
-  preview_url?: string;
-}
+const POSITION_SHORTCUTS: ReadonlyArray<{
+  key: WatermarkPositionPreset;
+  label: string;
+}> = [
+  { key: "top-left", label: "Kiri Atas" },
+  { key: "center", label: "Tengah" },
+  { key: "top-right", label: "Kanan Atas" },
+  { key: "bottom-left", label: "Kiri Bawah" },
+  { key: "bottom-right", label: "Kanan Bawah" },
+  { key: "custom", label: "Geser Bebas" },
+];
+
+const QUICK_ROTATIONS = [0, -45, 45] as const;
 
 export interface WatermarkControlsPanelProps {
   config: WatermarkConfig;
-  onChange: (next: WatermarkConfig) => void;
-  watermarkLabel: string;
-  onWatermarkFileSelect: (file: File) => void;
-  onOpenSavePreset: () => void;
-  presets: EditorPresetSummary[];
-  activePresetId: string | null;
-  onSelectPreset: (presetId: string) => void;
-  onMakeDefault?: () => void;
-  headerTone?: "purple" | "pink";
-  isGuest: boolean;
+  onConfigInput: (next: WatermarkConfig) => void;
+  onConfigCommit?: (next: WatermarkConfig) => void;
+  disabled?: boolean;
 }
 
-const POSITION_ITEMS: Array<{ value: PositionPreset; label: string }> = [
-  { value: "top-left", label: "Kiri Atas" },
-  { value: "center", label: "Tengah" },
-  { value: "top-right", label: "Kanan Atas" },
-  { value: "bottom-left", label: "Kiri Bawah" },
-  { value: "custom", label: "Kustom" },
-  { value: "bottom-right", label: "Kanan Bawah" },
-];
-
+/**
+ * Watermark precision control panel powered exclusively by `<sakuga-slider>` web components.
+ * `input` events update live preview immediately; `change` commits history/state.
+ */
 export function WatermarkControlsPanel({
   config,
-  onChange,
-  watermarkLabel,
-  onWatermarkFileSelect,
-  onOpenSavePreset,
-  presets,
-  activePresetId,
-  onSelectPreset,
-  onMakeDefault,
-  headerTone = "purple",
-  isGuest,
+  onConfigInput,
+  onConfigCommit,
+  disabled = false,
 }: WatermarkControlsPanelProps) {
-  const update = (patch: Partial<WatermarkConfig>) => {
-    onChange({ ...config, ...patch });
+  const applyInstant = (patch: Partial<WatermarkConfig>) => {
+    const next: WatermarkConfig = { ...config, ...patch };
+    onConfigInput(next);
+  };
+
+  const applyAndCommit = (patch: Partial<WatermarkConfig>) => {
+    const next: WatermarkConfig = { ...config, ...patch };
+    onConfigInput(next);
+    onConfigCommit?.(next);
   };
 
   return (
-    <NbCard as="aside" aria-labelledby="judul-panel-kontrol">
-      <NbCardHead tone={headerTone} id="judul-panel-kontrol">
-        Konfigurasi Watermark
-      </NbCardHead>
-
-      <div className="cw-control-group">
-        <div className="nb-field">
-          <label htmlFor="upload-wm-custom" className="nb-label">
-            Watermark Custom (PNG disarankan, maks 10 MB)
-          </label>
-          <input
-            id="upload-wm-custom"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="nb-input p-1.5 text-sm"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) onWatermarkFileSelect(file);
-              e.target.value = "";
-            }}
-          />
-        </div>
-        <div className="nb-row justify-between">
-          <span className="cw-tabular text-xs text-[var(--vk-color-muted)]">
-            Aktif: {watermarkLabel}
+    <div className="grid gap-5">
+      <div className="grid gap-2.5 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold">2. Mode Penempatan</h3>
+          <span className="text-xs text-[var(--vk-color-muted)]">
+            Single vs Tiling
           </span>
-          <NbButton
-            type="button"
-            variant="green"
-            size="sm"
-            onClick={onOpenSavePreset}
-          >
-            Simpan Preset
-          </NbButton>
         </div>
-      </div>
 
-      <div className="cw-control-group">
-        <div className="nb-row justify-between">
-          <strong className="nb-display text-sm">Preset Saya (1 Klik)</strong>
-          <Link href="/presets" className="cw-tabular text-xs font-bold underline">
-            Kelola Preset
-          </Link>
+        <div
+          role="group"
+          aria-label="Mode penempatan watermark"
+          className="grid grid-cols-2 gap-2 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-1"
+        >
+          {(["single", "tiling"] as const).map((mode) => {
+            const active = config.mode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                disabled={disabled}
+                onClick={() => applyAndCommit({ mode })}
+                className={`min-h-10 rounded-lg border-2 text-xs font-extrabold italic transition-colors ${
+                  active
+                    ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_2px_0_#FF5FA8]"
+                    : "border-transparent bg-transparent text-[var(--vk-color-muted)] hover:text-[var(--vk-color-text)]"
+                }`}
+              >
+                {mode === "single" ? "Mode Single" : "Mode Tiling"}
+              </button>
+            );
+          })}
         </div>
-        {presets.length === 0 ? (
-          <p className="m-0 text-xs text-[var(--vk-color-muted)]">
-            {isGuest
-              ? "Masuk akun untuk memakai galeri Preset Watermark tersimpan."
-              : "Belum ada preset tersimpan. Unggah logo lalu klik Simpan Preset."}
-          </p>
-        ) : (
-          <div className="cw-preset-list">
-            {presets.map((preset) => {
-              const isSelected = activePresetId === preset.id;
+
+        {config.mode === "single" ? (
+          <div
+            role="group"
+            aria-label="Preset posisi watermark"
+            className="grid grid-cols-3 gap-2 pt-1"
+          >
+            {POSITION_SHORTCUTS.map((preset) => {
+              const active = config.positionPreset === preset.key;
               return (
-                <div key={preset.id} className="cw-preset-item">
-                  <span className="cw-tabular truncate text-sm">
-                    {preset.name}
-                    {preset.is_default ? " (Default)" : ""}
-                  </span>
-                  <NbButton
-                    type="button"
-                    variant={isSelected ? "green" : "white"}
-                    size="sm"
-                    aria-label={
-                      isSelected
-                        ? `Preset aktif ${preset.name}`
-                        : `Pakai preset ${preset.name}`
-                    }
-                    onClick={() => onSelectPreset(preset.id)}
-                  >
-                    {isSelected ? "Aktif" : "Pakai"}
-                  </NbButton>
-                </div>
+                <button
+                  key={preset.key}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    applyAndCommit({ positionPreset: preset.key })
+                  }
+                  className={`min-h-10 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${
+                    active
+                      ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
+                      : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)]"
+                  }`}
+                >
+                  {preset.label}
+                </button>
               );
             })}
-          </div>
-        )}
-      </div>
-
-      <div className="cw-control-group">
-        <fieldset className="m-0 border-0 p-0">
-          <legend className="nb-label mb-2">Mode Penempatan</legend>
-          <div className="cw-choice-row">
-            <label className="cw-choice-label nb-check">
-              <input
-                type="radio"
-                name="wm-mode"
-                value="single"
-                className="nb-radio"
-                checked={config.mode === "single"}
-                onChange={() => update({ mode: "single" })}
-              />
-              <span>Mode Single</span>
-            </label>
-            <label className="cw-choice-label nb-check">
-              <input
-                type="radio"
-                name="wm-mode"
-                value="tiling"
-                className="nb-radio"
-                checked={config.mode === "tiling"}
-                onChange={() => update({ mode: "tiling" })}
-              />
-              <span>Mode Tiling</span>
-            </label>
-          </div>
-        </fieldset>
-
-        {config.mode === "tiling" ? (
-          <div className="cw-range-row">
-            <div className="cw-range-row__head">
-              <label htmlFor="jarak-tiling" className="nb-label">
-                Jarak Antar-Tile
-              </label>
-              <span className="cw-tabular text-xs">{config.tileSpacingPercent}%</span>
-            </div>
-            <input
-              id="jarak-tiling"
-              type="range"
-              min={5}
-              max={100}
-              value={config.tileSpacingPercent}
-              className="nb-input cw-range-input"
-              onChange={(e) =>
-                update({ tileSpacingPercent: Number(e.target.value) })
-              }
-            />
           </div>
         ) : null}
       </div>
 
-      {config.mode === "single" ? (
-        <div className="cw-control-group">
-          <span className="nb-label">Preset Posisi Cepat</span>
-          <div className="cw-pos-grid">
-            {POSITION_ITEMS.map((item) => {
-              const active = config.positionPreset === item.value;
-              return (
-                <NbButton
-                  key={item.value}
-                  type="button"
-                  variant={active ? "blue" : "white"}
-                  size="sm"
-                  aria-pressed={active}
-                  onClick={() => update({ positionPreset: item.value })}
-                >
-                  {item.label}
-                </NbButton>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-
-      <div className="cw-control-group">
-        <div className="cw-range-row">
-          <div className="cw-range-row__head">
-            <label htmlFor="wm-ukuran" className="nb-label">
-              Ukuran (% Lebar Media)
-            </label>
-            <span className="cw-tabular text-xs">{Math.round(config.scalePercent)}%</span>
-          </div>
-          <input
-            id="wm-ukuran"
-            type="range"
-            min={5}
-            max={100}
-            value={Math.round(config.scalePercent)}
-            className="nb-input cw-range-input"
-            onChange={(e) => update({ scalePercent: Number(e.target.value) })}
-          />
+      <div className="grid gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold">3. Ukuran, Opacity &amp; Gaya</h3>
+          <span className="text-xs text-[var(--vk-color-muted)]">
+            Sakuga Slider
+          </span>
         </div>
 
-        <div className="cw-range-row">
-          <div className="cw-range-row__head">
-            <label htmlFor="wm-opacity" className="nb-label">
-              Opacity
-            </label>
-            <span className="cw-tabular text-xs">{config.opacity}%</span>
-          </div>
-          <input
-            id="wm-opacity"
-            type="range"
-            min={0}
-            max={100}
-            value={config.opacity}
-            className="nb-input cw-range-input"
-            onChange={(e) => update({ opacity: Number(e.target.value) })}
-          />
-        </div>
+        <SakugaSlider
+          label="Ukuran (% lebar gambar)"
+          name="scale"
+          min={5}
+          max={100}
+          step={1}
+          unit="%"
+          value={config.scalePercent}
+          disabled={disabled}
+          onValueInput={(scalePercent) => applyInstant({ scalePercent })}
+          onValueChange={(scalePercent) => applyAndCommit({ scalePercent })}
+        />
 
-        <div className="cw-range-row">
-          <div className="cw-range-row__head">
-            <label htmlFor="wm-margin" className="nb-label">
-              Margin dari Tepi
-            </label>
-            <span className="cw-tabular text-xs">{config.marginPercent}%</span>
-          </div>
-          <input
-            id="wm-margin"
-            type="range"
-            min={0}
-            max={20}
-            value={config.marginPercent}
-            className="nb-input cw-range-input"
-            onChange={(e) => update({ marginPercent: Number(e.target.value) })}
-          />
-        </div>
+        <SakugaSlider
+          label="Opacity (Transparansi)"
+          name="opacity"
+          min={0}
+          max={100}
+          step={1}
+          unit="%"
+          value={config.opacity}
+          disabled={disabled}
+          onValueInput={(opacity) => applyInstant({ opacity })}
+          onValueChange={(opacity) => applyAndCommit({ opacity })}
+        />
 
-        <div className="cw-range-row">
-          <div className="cw-range-row__head">
-            <label htmlFor="wm-rotasi" className="nb-label">
-              Rotasi
-            </label>
-            <span className="cw-tabular text-xs">{config.rotationDeg} deg</span>
-          </div>
-          <input
-            id="wm-rotasi"
-            type="range"
+        <SakugaSlider
+          label="Margin dari Tepi"
+          name="margin"
+          min={0}
+          max={20}
+          step={1}
+          unit="%"
+          value={config.marginPercent}
+          disabled={disabled}
+          onValueInput={(marginPercent) => applyInstant({ marginPercent })}
+          onValueChange={(marginPercent) => applyAndCommit({ marginPercent })}
+        />
+
+        <div className="grid gap-2">
+          <SakugaSlider
+            label="Rotasi"
+            name="rotation"
             min={-180}
             max={180}
+            step={1}
+            unit=" deg"
             value={config.rotationDeg}
-            className="nb-input cw-range-input"
-            onChange={(e) => update({ rotationDeg: Number(e.target.value) })}
+            disabled={disabled}
+            onValueInput={(rotationDeg) => applyInstant({ rotationDeg })}
+            onValueChange={(rotationDeg) => applyAndCommit({ rotationDeg })}
           />
-          <div className="nb-row">
-            {[-45, 0, 45].map((deg) => (
-              <NbButton
+          <div className="flex flex-wrap gap-2">
+            {QUICK_ROTATIONS.map((deg) => (
+              <button
                 key={deg}
                 type="button"
-                variant={config.rotationDeg === deg ? "blue" : "white"}
-                size="sm"
-                onClick={() => update({ rotationDeg: deg })}
+                disabled={disabled}
+                onClick={() => applyAndCommit({ rotationDeg: deg })}
+                className={`cel-mono min-h-9 rounded-lg border-2 border-[var(--vk-color-border)] px-2.5 text-xs font-bold ${
+                  config.rotationDeg === deg
+                    ? "bg-[#1D1A4A] text-white"
+                    : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+                }`}
               >
-                {deg > 0 ? `+${deg} deg` : `${deg} deg`}
-              </NbButton>
+                {deg > 0 ? `+${deg}` : deg} deg
+              </button>
             ))}
           </div>
         </div>
-      </div>
 
-      {onMakeDefault ? (
-        <NbButton
-          type="button"
-          variant="white"
-          className="w-full justify-center"
-          onClick={onMakeDefault}
-        >
-          Jadikan Pengaturan Default
-        </NbButton>
-      ) : (
-        <Link href="/settings" className="nb-btn nb-btn--white w-full justify-center">
-          Jadikan Pengaturan Default
-        </Link>
-      )}
-    </NbCard>
+        {config.mode === "tiling" ? (
+          <SakugaSlider
+            label="Jarak Antar Tile (Mode Tiling)"
+            name="tileGap"
+            min={5}
+            max={100}
+            step={1}
+            unit="%"
+            value={config.tileSpacingPercent}
+            disabled={disabled}
+            onValueInput={(tileSpacingPercent) =>
+              applyInstant({ tileSpacingPercent })
+            }
+            onValueChange={(tileSpacingPercent) =>
+              applyAndCommit({ tileSpacingPercent })
+            }
+          />
+        ) : null}
+      </div>
+    </div>
   );
 }
-

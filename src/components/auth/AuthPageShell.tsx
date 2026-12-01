@@ -11,6 +11,7 @@ export interface AuthPageShellProps {
   asideSummary: string;
   asideCtaHref: string;
   asideCtaLabel: string;
+  asideBody?: ReactNode;
 }
 
 /**
@@ -22,6 +23,7 @@ export function AuthPageShell({
   asideSummary,
   asideCtaHref,
   asideCtaLabel,
+  asideBody,
 }: AuthPageShellProps) {
   const { theme, toggleLightDark } = useStudioTheme();
 
@@ -80,38 +82,40 @@ export function AuthPageShell({
             <p className="text-sm text-[var(--vk-color-muted)]">
               {asideSummary}
             </p>
-            <ul className="grid gap-3 text-sm text-[var(--vk-color-muted)]">
-              <li className="flex items-start gap-2.5">
-                <Star
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sk-acc)]"
-                  aria-hidden="true"
-                />
-                <span>
-                  Simpan hingga 20 preset watermark PNG transparan untuk
-                  dipakai sekali klik di gambar dan video.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sk-pri)]"
-                  aria-hidden="true"
-                />
-                <span>
-                  Kuota penyimpanan privat 250 MB dengan unduhan ulang signed
-                  URL selama 30 hari.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vk-color-success)]"
-                  aria-hidden="true"
-                />
-                <span>
-                  Media sumber gambar hingga 100 MB dan video MP4 tetap diproses
-                  100% lokal di browser.
-                </span>
-              </li>
-            </ul>
+            {asideBody ?? (
+              <ul className="grid gap-3 text-sm text-[var(--vk-color-muted)]">
+                <li className="flex items-start gap-2.5">
+                  <Star
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sk-acc)]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Simpan hingga 20 preset watermark PNG transparan untuk
+                    dipakai sekali klik di gambar dan video.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sk-pri)]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Kuota penyimpanan privat 250 MB dengan unduhan ulang signed
+                    URL selama 30 hari.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vk-color-success)]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Media sumber gambar hingga 100 MB dan video MP4 tetap diproses
+                    100% lokal di browser.
+                  </span>
+                </li>
+              </ul>
+            )}
             <Link
               href={asideCtaHref}
               className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border-[3px] border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 py-2.5 text-sm font-extrabold text-[var(--vk-color-text)] no-underline shadow-[4px_5px_0_var(--sk-acc)] transition-transform hover:-translate-y-0.5"

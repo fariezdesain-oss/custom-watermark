@@ -1,0 +1,26 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { ImageEditorWorkspace } from "./ImageEditorWorkspace";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/editor",
+}));
+
+describe("ImageEditorWorkspace (T-011)", () => {
+  it("renders canvas stage, upload controls, Sakuga Slider & Button, format select, and 4 states", () => {
+    const html = renderToStaticMarkup(<ImageEditorWorkspace />);
+
+    expect(html).toContain("Editor Watermark Gambar");
+    expect(html).toContain("Pilih Gambar");
+    expect(html).toContain("Upload Logo");
+    expect(html).toContain("<sakuga-slider");
+    expect(html).toContain("<sakuga-button");
+    expect(html).toContain("Export &amp; Download Gambar");
+    expect(html).toContain('value="png"');
+    expect(html).toContain('value="jpg"');
+    expect(html).toContain('value="webp"');
+    expect(html).toContain('data-state="empty"');
+    expect(html).not.toContain("Mode Tamu");
+    expect(html).not.toContain("\u2014");
+  });
+});

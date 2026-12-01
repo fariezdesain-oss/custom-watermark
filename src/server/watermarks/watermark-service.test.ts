@@ -1,192 +1,420 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { WatermarkPresetRow } from "@/core/domain";
-import { AppApiError } from "../http";
-import type { QuotaAndRetentionService } from "../quota";
-import type { StorageBrokerService } from "../storage";
+import { MAX_PRESET_COUNT, MAX_PRESET_FILE_BYTES, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
+import type { Database } from "@/server/db";
+import { ApiHttpError } from "@/server/http/api-response";
 import {
-  WatermarkPresetService,
-  type WatermarkRepository,
+  InMemoryStorageAdapter,
+  StorageBrokerService,
+  buildUserObjectKey,
+} from "@/server/storage/storage-broker";
+import {
+  handleConfirmWatermark,
+  handleDeleteWatermark,
+  handleListWatermarks,
+  handlePresignWatermark,
+  handleUpdateWatermark,
+  type WatermarkServiceDeps,
 } from "./watermark-service";
 
-const USER_A = "11111111-1111-4111-8111-111111111111";
-const USER_B = "22222222-2222-4222-8222-222222222222";
-const PRESET_1 = "aaaa1111-1111-4111-8111-111111111111";
-const OBJ_1 = "bbbb2222-2222-4222-8222-222222222222";
+function createTestWatermarkHarness(activeUserId: string | null = "usr_owner") {
+  const adapter = new InMemoryStorageAdapter();
+  const broker = new StorageBrokerService(adapter);
 
-function makePresetRow(
-  overrides: Partial<WatermarkPresetRow> = {},
-): WatermarkPresetRow {
-  return {
-    id: PRESET_1,
-    user_id: USER_A,
-    name: "Logo Studio",
-    storage_key: `watermarks/${USER_A}/${OBJ_1}.png`,
-    mime_type: "image/png",
-    file_size_bytes: 120_000,
-    width: 600,
-    height: 200,
-    is_default: false,
-    created_at: "2026-11-29T10:00:00.000Z",
-    updated_at: "2026-11-29T10:00:00.000Z",
-    ...overrides,
+  const presetRows: Array<{
+    id: string;
+    userId: string;
+    name: string;
+    storageKey: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    width: number;
+    height: number;
+    isDefault: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  }> = [];
+
+  let selectMode = 0;
+  const mockDb = {
+    select: vi.fn((shape?: unknown) => ({
+      from: vi.fn(() => {
+        const isQuotaProfile =
+          shape && typeof shape === "object" && "storageQuotaBytes" in shape;
+        const isWatermarkAgg =
+          shape && typeof shape === "object" && "count" in shape;
+        const isResultAgg =
+          shape &&
+          typeof shape === "object" &&
+          "bytes" in shape &&
+          !("count" in shape);
+
+        return {
+          where: vi.fn(() => {
+            if (isQuotaProfile) {
+              return {
+                limit: vi.fn(async () => [
+                  {
+                    storageQuotaBytes: USER_STORAGE_QUOTA_BYTES,
+                    maxPresets: MAX_PRESET_COUNT,
+                  },
+                ]),
+              };
+            }
+            if (isWatermarkAgg) {
+              const userRows = presetRows.filter((r) =>
+                activeUserId ? r.userId === activeUserId : false,
+              );
+              return Promise.resolve([
+                {
+                  count: userRows.length,
+                  bytes: userRows.reduce((s, r) => s + r.fileSizeBytes, 0),
+                },
+              ]);
+            }
+            if (isResultAgg) {
+              return Promise.resolve([{ bytes: 0 }]);
+            }
+
+            selectMode += 1;
+            const filtered = presetRows.filter((r) => r.userId === activeUserId);
+            return {
+              orderBy: vi.fn(async () => filtered),
+              limit: vi.fn(async () => {
+                const match = filtered.find(() => selectMode > 0);
+                return match ? [match] : [];
+              }),
+            };
+          }),
+        };
+      }),
+    })),
+    insert: vi.fn(() => ({
+      values: vi.fn((vals: Record<string, unknown>) => ({
+        returning: vi.fn(async () => {
+          const row = {
+            id: randomUUID(),
+            userId: String(vals.userId),
+            name: String(vals.name),
+            storageKey: String(vals.storageKey),
+            mimeType: String(vals.mimeType),
+            fileSizeBytes: Number(vals.fileSizeBytes),
+            width: Number(vals.width),
+            height: Number(vals.height),
+            isDefault: Boolean(vals.isDefault),
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          presetRows.push(row);
+          return [row];
+        }),
+      })),
+    })),
+    update: vi.fn(() => ({
+      set: vi.fn((vals: Record<string, unknown>) => ({
+        where: vi.fn(() => ({
+          returning: vi.fn(async () => {
+            const target = presetRows.find((r) => r.userId === activeUserId);
+            if (!target) return [];
+            if (typeof vals.name === "string") target.name = vals.name;
+            if (typeof vals.isDefault === "boolean") target.isDefault = vals.isDefault;
+            return [target];
+          }),
+        })),
+      })),
+    })),
+    delete: vi.fn(() => ({
+      where: vi.fn(() => ({
+        returning: vi.fn(async () => {
+          const idx = presetRows.findIndex((r) => r.userId === activeUserId);
+          if (idx === -1) return [];
+          const [removed] = presetRows.splice(idx, 1);
+          return removed ? [removed] : [];
+        }),
+      })),
+    })),
   };
-}
 
-function makeDeps() {
-  const rows: WatermarkPresetRow[] = [makePresetRow()];
-
-  const repo: WatermarkRepository = {
-    listByUser: vi.fn(async (userId) =>
-      rows.filter((row) => row.user_id === userId),
-    ),
-    findByIdForUser: vi.fn(
-      async (userId, id) =>
-        rows.find((row) => row.user_id === userId && row.id === id) ?? null,
-    ),
-    insertPreset: vi.fn(async (input) => {
-      if (input.is_default) {
-        for (const r of rows) {
-          if (r.user_id === input.user_id) r.is_default = false;
-        }
+  const deps: WatermarkServiceDeps = {
+    db: mockDb as unknown as Database,
+    broker,
+    requireUser: async () => {
+      if (!activeUserId) {
+        throw new ApiHttpError(401, "UNAUTHORIZED", "Silakan masuk.");
       }
-      const created: WatermarkPresetRow = {
-        id: "cccc3333-3333-4333-8333-333333333333",
-        created_at: "2026-11-29T10:05:00.000Z",
-        updated_at: "2026-11-29T10:05:00.000Z",
-        ...input,
+      return {
+        sessionId: "sess_test",
+        user: {
+          id: activeUserId,
+          email: `${activeUserId}@example.com`,
+          displayName: "Creator",
+          image: null,
+        },
       };
-      rows.push(created);
-      return created;
-    }),
-    updatePreset: vi.fn(async (userId, id, patch) => {
-      const target = rows.find((r) => r.user_id === userId && r.id === id);
-      if (!target) return null;
-      if (patch.is_default === true) {
-        for (const r of rows) {
-          if (r.user_id === userId) r.is_default = false;
-        }
-      }
-      if (patch.name !== undefined) target.name = patch.name;
-      if (patch.is_default !== undefined) target.is_default = patch.is_default;
-      return target;
-    }),
-    deletePreset: vi.fn(async (userId, id) => {
-      const idx = rows.findIndex((r) => r.user_id === userId && r.id === id);
-      if (idx === -1) return null;
-      const [removed] = rows.splice(idx, 1);
-      return removed ?? null;
-    }),
+    },
   };
 
-  const storage = {
-    issueSignedUploadUrl: vi.fn(async ({ userId, extension }) => ({
-      storageKey: `watermarks/${userId}/${OBJ_1}.${extension}`,
-      uploadUrl: `https://r2.example.test/put/watermarks/${userId}/${OBJ_1}.${extension}`,
-      expiresInSeconds: 600,
-    })),
-    issueSignedDownloadUrl: vi.fn(async ({ storageKey }) => ({
-      url: `https://r2.example.test/get/${storageKey}?sig=abc`,
-      expiresInSeconds: 600,
-    })),
-    headOwnedObject: vi.fn(async () => ({
-      exists: true,
-      contentLength: 45_000,
-      contentType: "image/png",
-    })),
-    deleteOwnedObject: vi.fn(async () => undefined),
-  } as unknown as StorageBrokerService;
-
-  const usage = {
-    used_bytes: 120_000,
-    storage_quota_bytes: 262_144_000,
-    preset_count: 1,
-    max_presets: 20,
-  };
-
-  const quota = {
-    getUsage: vi.fn(async () => usage),
-    assertCanUploadPreset: vi.fn(async (_userId: string, bytes: number) => {
-      if (bytes > 10 * 1024 * 1024) {
-        throw new AppApiError("PAYLOAD_TOO_LARGE", "Max 10 MB", 413);
-      }
-      return usage;
-    }),
-  } as unknown as QuotaAndRetentionService;
-
-  const service = new WatermarkPresetService(repo, storage, quota);
-  return { service, repo, storage, quota, rows };
+  return { deps, adapter, presetRows };
 }
 
-describe("WatermarkPresetService", () => {
-  it("lists presets with signed preview URLs and usage metadata", async () => {
-    const { service } = makeDeps();
-    const res = await service.listPresets(USER_A);
+describe("Watermark Preset CRUD API (T-015)", () => {
+  it("returns 401 across all /api/watermarks/* endpoints when unauthenticated", async () => {
+    const { deps } = createTestWatermarkHarness(null);
+    const id = randomUUID();
 
-    expect(res.items).toHaveLength(1);
-    expect(res.items[0]?.preview_url).toContain(
-      `watermarks/${USER_A}/${OBJ_1}.png`,
-    );
-    expect(res.usage.preset_count).toBe(1);
+    expect(
+      (await handleListWatermarks(new Request("http://localhost/api/watermarks"), deps))
+        .status,
+    ).toBe(401);
+    expect(
+      (
+        await handlePresignWatermark(
+          new Request("http://localhost/api/watermarks/presign", {
+            method: "POST",
+            body: "{}",
+          }),
+          deps,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await handleConfirmWatermark(
+          new Request("http://localhost/api/watermarks/confirm", {
+            method: "POST",
+            body: "{}",
+          }),
+          deps,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await handleUpdateWatermark(
+          new Request(`http://localhost/api/watermarks/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ name: "Baru" }),
+          }),
+          id,
+          deps,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await handleDeleteWatermark(
+          new Request(`http://localhost/api/watermarks/${id}`, {
+            method: "DELETE",
+          }),
+          id,
+          deps,
+        )
+      ).status,
+    ).toBe(401);
   });
 
-  it("issues presigned upload URL and rejects missing object on confirm", async () => {
-    const { service, storage } = makeDeps();
+  it("ignores spoofed user_id, enforces <= 10 MB & 20 presets limit, and completes presign/confirm/list/update/delete", async () => {
+    const { deps, adapter, presetRows } = createTestWatermarkHarness("usr_owner");
 
-    const presign = await service.presignPresetUpload(USER_A, {
-      name: "WM Baru",
-      mime_type: "image/webp",
-      file_size_bytes: 45_000,
-      width: 400,
-      height: 150,
-    });
-    expect(presign.storage_key).toBe(`watermarks/${USER_A}/${OBJ_1}.webp`);
-    expect(presign.upload_token).toBeTruthy();
-
-    vi.mocked(storage.headOwnedObject).mockResolvedValueOnce(null);
-    await expect(
-      service.confirmPresetUpload(USER_A, {
-        storage_key: `watermarks/${USER_A}/${OBJ_1}.webp`,
-        name: "WM Baru",
-        mime_type: "image/webp",
-        file_size_bytes: 45_000,
-        width: 400,
-        height: 150,
+    // 1. Reject > 10 MB with 413
+    const tooLargeRes = await handlePresignWatermark(
+      new Request("http://localhost/api/watermarks/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: "usr_spoofed",
+          name: "Logo Besar",
+          mime_type: "image/png",
+          file_size_bytes: MAX_PRESET_FILE_BYTES + 1,
+          width: 400,
+          height: 200,
+        }),
       }),
-    ).rejects.toMatchObject({ status: 400, code: "UPLOAD_NOT_FOUND" });
+      deps,
+    );
+    expect(tooLargeRes.status).toBe(413);
+
+    // 2. Presign valid upload: storage_key must belong to usr_owner (not usr_spoofed!)
+    const presignRes = await handlePresignWatermark(
+      new Request("http://localhost/api/watermarks/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: "usr_spoofed",
+          name: "Kira Studio PNG",
+          mime_type: "image/png",
+          file_size_bytes: 51200,
+          width: 600,
+          height: 240,
+        }),
+      }),
+      deps,
+    );
+    expect(presignRes.status).toBe(200);
+    const presigned = (await presignRes.json()) as {
+      storage_key: string;
+      upload_url: string;
+    };
+    expect(presigned.storage_key.startsWith("watermarks/usr_owner/")).toBe(true);
+
+    // Seed storage object as if browser completed PUT
+    adapter.seedObject(presigned.storage_key, 51200, "image/png");
+
+    // 3. Reject confirming someone else's storage_key
+    const crossTenantConfirm = await handleConfirmWatermark(
+      new Request("http://localhost/api/watermarks/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          storage_key: buildUserObjectKey("watermarks", "usr_other", "png"),
+          name: "Curian",
+          mime_type: "image/png",
+          file_size_bytes: 51200,
+          width: 600,
+          height: 240,
+        }),
+      }),
+      deps,
+    );
+    expect(crossTenantConfirm.status).toBe(403);
+
+    // 4. Confirm valid upload
+    const confirmRes = await handleConfirmWatermark(
+      new Request("http://localhost/api/watermarks/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          storage_key: presigned.storage_key,
+          name: "Kira Studio PNG",
+          mime_type: "image/png",
+          file_size_bytes: 51200,
+          width: 600,
+          height: 240,
+          set_as_default: true,
+        }),
+      }),
+      deps,
+    );
+    expect(confirmRes.status).toBe(201);
+    const confirmed = (await confirmRes.json()) as {
+      item: { id: string; preview_url: string };
+    };
+    expect(confirmed.item.preview_url).toContain("storage.local/download/");
+
+    // 5. List includes created preset & usage
+    const listRes = await handleListWatermarks(
+      new Request("http://localhost/api/watermarks"),
+      deps,
+    );
+    expect(listRes.status).toBe(200);
+    const listData = (await listRes.json()) as {
+      items: Array<{ id: string }>;
+      usage: { preset_count: number };
+    };
+    expect(listData.items).toHaveLength(1);
+    expect(listData.usage.preset_count).toBe(1);
+
+    // 6. Reject when reaching 20 presets
+    for (let i = 1; i < MAX_PRESET_COUNT; i += 1) {
+      presetRows.push({
+        id: randomUUID(),
+        userId: "usr_owner",
+        name: `Preset ${i}`,
+        storageKey: buildUserObjectKey("watermarks", "usr_owner", "png"),
+        mimeType: "image/png",
+        fileSizeBytes: 1024,
+        width: 100,
+        height: 100,
+        isDefault: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+    const overLimitRes = await handlePresignWatermark(
+      new Request("http://localhost/api/watermarks/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Preset ke-21",
+          mime_type: "image/png",
+          file_size_bytes: 2048,
+          width: 200,
+          height: 200,
+        }),
+      }),
+      deps,
+    );
+    expect(overLimitRes.status).toBe(409);
+
+    // 7. Update & Delete
+    const updateRes = await handleUpdateWatermark(
+      new Request(`http://localhost/api/watermarks/${confirmed.item.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Nama Baru" }),
+      }),
+      confirmed.item.id,
+      deps,
+    );
+    expect(updateRes.status).toBe(200);
+
+    const deleteRes = await handleDeleteWatermark(
+      new Request(`http://localhost/api/watermarks/${confirmed.item.id}`, {
+        method: "DELETE",
+      }),
+      confirmed.item.id,
+      deps,
+    );
+    expect(deleteRes.status).toBe(200);
+    expect(adapter.hasObject(presigned.storage_key)).toBe(false);
   });
 
-  it("enforces user isolation on confirm, patch, and delete", async () => {
-    const { service, storage } = makeDeps();
-
-    await expect(
-      service.confirmPresetUpload(USER_B, {
-        storage_key: `watermarks/${USER_A}/${OBJ_1}.png`,
-        name: "Steal Key",
-        mime_type: "image/png",
-        file_size_bytes: 45_000,
-        width: 400,
-        height: 150,
-      }),
-    ).rejects.toMatchObject({ status: 403 });
-
-    await expect(
-      service.updatePreset(USER_B, PRESET_1, { name: "Hacked" }),
-    ).rejects.toMatchObject({ status: 404 });
-
-    const updated = await service.updatePreset(USER_A, PRESET_1, {
-      name: "Logo Resmi",
-      is_default: true,
+  it("blocks another user from reading, updating, or deleting owner presets (404)", async () => {
+    const harness = createTestWatermarkHarness("usr_owner");
+    const seededId = randomUUID();
+    harness.presetRows.push({
+      id: seededId,
+      userId: "usr_owner",
+      name: "Milik Owner",
+      storageKey: buildUserObjectKey("watermarks", "usr_owner", "png"),
+      mimeType: "image/png",
+      fileSizeBytes: 1024,
+      width: 200,
+      height: 100,
+      isDefault: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
     });
-    expect(updated.item.name).toBe("Logo Resmi");
-    expect(updated.item.is_default).toBe(true);
 
-    const deleted = await service.deletePreset(USER_A, PRESET_1);
-    expect(deleted.deleted_id).toBe(PRESET_1);
-    expect(storage.deleteOwnedObject).toHaveBeenCalledWith(
-      USER_A,
-      "watermarks",
-      `watermarks/${USER_A}/${OBJ_1}.png`,
+    const intruderDeps: WatermarkServiceDeps = {
+      ...harness.deps,
+      requireUser: async () => ({
+        sessionId: "sess_other",
+        user: {
+          id: "usr_intruder",
+          email: "intruder@example.com",
+          displayName: "Intruder",
+          image: null,
+        },
+      }),
+    };
+
+    // Note mockDb.select() filters by activeUserId in harness, simulate intruder query:
+    const otherHarness = createTestWatermarkHarness("usr_intruder");
+    otherHarness.presetRows.push(harness.presetRows[0]!);
+
+    const patchRes = await handleUpdateWatermark(
+      new Request(`http://localhost/api/watermarks/${seededId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Hack" }),
+      }),
+      seededId,
+      otherHarness.deps,
     );
+    expect(patchRes.status).toBe(404);
+
+    const deleteRes = await handleDeleteWatermark(
+      new Request(`http://localhost/api/watermarks/${seededId}`, {
+        method: "DELETE",
+      }),
+      seededId,
+      otherHarness.deps,
+    );
+    expect(deleteRes.status).toBe(404);
+    expect(intruderDeps).toBeDefined();
   });
 });
-

@@ -1,426 +1,373 @@
 import { randomUUID } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-  ConfirmWatermarkRequest,
-  PresignWatermarkRequest,
-  QuotaUsage,
-  UpdateWatermarkRequest,
-  WatermarkMimeType,
-  WatermarkPresetItem,
-  WatermarkPresetRow,
-} from "@/core/domain";
-import { SIGNED_URL_TTL_SECONDS } from "@/shared/constants";
-import { createSupabaseAdminClient, createSupabaseServerClient } from "../auth/supabase";
-import { AppApiError } from "../http";
-import { createQuotaService, type QuotaAndRetentionService } from "../quota";
+import { and, desc, eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { MAX_PRESET_FILE_BYTES } from "@/core/constants";
 import {
-  assertUserOwnedStorageKey,
-  createStorageBrokerFromEnv,
+  requireAuthenticatedUser,
+  type AuthenticatedSession,
+} from "@/server/auth/session";
+import { getDb, userSettings, watermarks, type Database } from "@/server/db";
+import {
+  ApiHttpError,
+  apiOk,
+  handleRouteError,
+} from "@/server/http/api-response";
+import {
+  assertPresetQuotaAvailable,
+  getUserQuotaUsage,
+  type QuotaUsage,
+} from "@/server/quota/quota-service";
+import {
+  getStorageBroker,
   type StorageBrokerService,
-} from "../storage";
+} from "@/server/storage/storage-broker";
 
-export interface CreateWatermarkPresetInput {
-  user_id: string;
+const uuidSchema = z.string().uuid("ID preset watermark tidak valid.");
+
+export const presignWatermarkSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Nama preset wajib diisi.")
+    .max(80, "Nama preset maksimal 80 karakter."),
+  mime_type: z.enum(["image/png", "image/jpeg", "image/webp"]),
+  file_size_bytes: z.number().int().positive("Ukuran file harus lebih dari 0."),
+  width: z.number().int().positive("Lebar gambar harus lebih dari 0."),
+  height: z.number().int().positive("Tinggi gambar harus lebih dari 0."),
+});
+
+export const confirmWatermarkSchema = presignWatermarkSchema.extend({
+  storage_key: z.string().min(1, "storage_key wajib diisi."),
+  file_size_bytes: z
+    .number()
+    .int()
+    .positive()
+    .max(MAX_PRESET_FILE_BYTES, "Ukuran file preset maksimal 10 MB."),
+  set_as_default: z.boolean().optional().default(false),
+});
+
+export const updateWatermarkSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Nama preset tidak boleh kosong.")
+      .max(80, "Nama preset maksimal 80 karakter.")
+      .optional(),
+    is_default: z.boolean().optional(),
+  })
+  .refine(
+    (data) => data.name !== undefined || data.is_default !== undefined,
+    "Sertakan minimal satu perubahan (name atau is_default).",
+  );
+
+export interface WatermarkPresetItem {
+  id: string;
   name: string;
-  storage_key: string;
-  mime_type: WatermarkMimeType;
+  mime_type: string;
   file_size_bytes: number;
   width: number;
   height: number;
   is_default: boolean;
+  preview_url: string;
+  created_at: string;
 }
 
-export interface WatermarkRepository {
-  listByUser(userId: string): Promise<WatermarkPresetRow[]>;
-  findByIdForUser(userId: string, id: string): Promise<WatermarkPresetRow | null>;
-  insertPreset(input: CreateWatermarkPresetInput): Promise<WatermarkPresetRow>;
-  updatePreset(
-    userId: string,
-    id: string,
-    patch: UpdateWatermarkRequest,
-  ): Promise<WatermarkPresetRow | null>;
-  deletePreset(userId: string, id: string): Promise<WatermarkPresetRow | null>;
+export interface WatermarkServiceDeps {
+  db: Database;
+  broker: StorageBrokerService;
+  requireUser: (headers?: Headers) => Promise<AuthenticatedSession>;
 }
 
-const MIME_TO_EXT: Record<WatermarkMimeType, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-};
-
-function mapRow(raw: Record<string, unknown>): WatermarkPresetRow {
+function getDefaultDeps(): WatermarkServiceDeps {
   return {
-    id: String(raw.id),
-    user_id: String(raw.user_id),
-    name: String(raw.name),
-    storage_key: String(raw.storage_key),
-    mime_type: raw.mime_type as WatermarkMimeType,
-    file_size_bytes: Number(raw.file_size_bytes),
-    width: Number(raw.width),
-    height: Number(raw.height),
-    is_default: Boolean(raw.is_default),
-    created_at: String(raw.created_at),
-    updated_at: String(raw.updated_at),
+    db: getDb(),
+    broker: getStorageBroker(),
+    requireUser: (hdrs) => requireAuthenticatedUser(hdrs),
   };
 }
 
-/**
- * Supabase Postgres repository scoped strictly by `user_id` with atomic `is_default` toggling.
- */
-export class SupabaseWatermarkRepository implements WatermarkRepository {
-  constructor(private readonly client: SupabaseClient) {}
-
-  async listByUser(userId: string): Promise<WatermarkPresetRow[]> {
-    const { data, error } = await this.client
-      .from("watermarks")
-      .select("*")
-      .eq("user_id", userId)
-      .order("is_default", { ascending: false })
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      throw new AppApiError(
-        "WATERMARKS_QUERY_FAILED",
-        error.message || "Gagal memuat daftar preset watermark.",
-        500,
-      );
-    }
-
-    return (data ?? []).map((row) => mapRow(row as Record<string, unknown>));
-  }
-
-  async findByIdForUser(
-    userId: string,
-    id: string,
-  ): Promise<WatermarkPresetRow | null> {
-    const { data, error } = await this.client
-      .from("watermarks")
-      .select("*")
-      .eq("id", id)
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (error) {
-      throw new AppApiError(
-        "WATERMARKS_QUERY_FAILED",
-        error.message || "Gagal memeriksa preset watermark.",
-        500,
-      );
-    }
-
-    return data ? mapRow(data as Record<string, unknown>) : null;
-  }
-
-  async insertPreset(
-    input: CreateWatermarkPresetInput,
-  ): Promise<WatermarkPresetRow> {
-    if (input.is_default) {
-      await this.client
-        .from("watermarks")
-        .update({ is_default: false })
-        .eq("user_id", input.user_id)
-        .eq("is_default", true);
-    }
-
-    const { data, error } = await this.client
-      .from("watermarks")
-      .insert(input)
-      .select("*")
-      .single();
-
-    if (error || !data) {
-      throw new AppApiError(
-        "WATERMARK_INSERT_FAILED",
-        error?.message || "Gagal menyimpan metadata preset watermark.",
-        500,
-      );
-    }
-
-    const created = mapRow(data as Record<string, unknown>);
-    if (created.is_default) {
-      await this.client
-        .from("user_settings")
-        .update({ default_watermark_id: created.id })
-        .eq("user_id", input.user_id);
-    }
-
-    return created;
-  }
-
-  async updatePreset(
-    userId: string,
-    id: string,
-    patch: UpdateWatermarkRequest,
-  ): Promise<WatermarkPresetRow | null> {
-    const existing = await this.findByIdForUser(userId, id);
-    if (!existing) return null;
-
-    if (patch.is_default === true) {
-      await this.client
-        .from("watermarks")
-        .update({ is_default: false })
-        .eq("user_id", userId)
-        .eq("is_default", true)
-        .neq("id", id);
-    }
-
-    const updateFields: Partial<{ name: string; is_default: boolean }> = {};
-    if (patch.name !== undefined) updateFields.name = patch.name;
-    if (patch.is_default !== undefined) {
-      updateFields.is_default = patch.is_default;
-    }
-
-    const { data, error } = await this.client
-      .from("watermarks")
-      .update(updateFields)
-      .eq("id", id)
-      .eq("user_id", userId)
-      .select("*")
-      .maybeSingle();
-
-    if (error) {
-      throw new AppApiError(
-        "WATERMARK_UPDATE_FAILED",
-        error.message || "Gagal memperbarui preset watermark.",
-        500,
-      );
-    }
-
-    if (!data) return null;
-    const updated = mapRow(data as Record<string, unknown>);
-
-    if (patch.is_default === true) {
-      await this.client
-        .from("user_settings")
-        .update({ default_watermark_id: updated.id })
-        .eq("user_id", userId);
-    } else if (patch.is_default === false && existing.is_default) {
-      await this.client
-        .from("user_settings")
-        .update({ default_watermark_id: null })
-        .eq("user_id", userId)
-        .eq("default_watermark_id", id);
-    }
-
-    return updated;
-  }
-
-  async deletePreset(
-    userId: string,
-    id: string,
-  ): Promise<WatermarkPresetRow | null> {
-    const { data, error } = await this.client
-      .from("watermarks")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", userId)
-      .select("*")
-      .maybeSingle();
-
-    if (error) {
-      throw new AppApiError(
-        "WATERMARK_DELETE_FAILED",
-        error.message || "Gagal menghapus preset watermark.",
-        500,
-      );
-    }
-
-    return data ? mapRow(data as Record<string, unknown>) : null;
-  }
+function serializeQuota(usage: QuotaUsage) {
+  return {
+    used_bytes: usage.usedBytes,
+    storage_quota_bytes: usage.storageQuotaBytes,
+    preset_count: usage.presetCount,
+    max_presets: usage.maxPresets,
+  };
 }
 
-export interface ListWatermarksResponse {
-  items: WatermarkPresetItem[];
-  usage: QuotaUsage;
+async function serializeWatermarkRow(
+  row: typeof watermarks.$inferSelect,
+  userId: string,
+  broker: StorageBrokerService,
+): Promise<WatermarkPresetItem> {
+  const { downloadUrl } = await broker.issueDownloadUrl({
+    folder: "watermarks",
+    userId,
+    storageKey: row.storageKey,
+  });
+
+  return {
+    id: row.id,
+    name: row.name,
+    mime_type: row.mimeType,
+    file_size_bytes: Number(row.fileSizeBytes),
+    width: row.width,
+    height: row.height,
+    is_default: row.isDefault,
+    preview_url: downloadUrl,
+    created_at: row.createdAt.toISOString(),
+  };
 }
 
-export interface PresignWatermarkResponse {
-  upload_token: string;
-  storage_key: string;
-  upload_url: string;
-  expires_in_seconds: number;
+async function readJsonBody(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (!text.trim()) return {};
+  return JSON.parse(text) as unknown;
 }
 
-/**
- * Coordinates preset quota validation, private signed URLs, and Postgres metadata CRUD.
- */
-export class WatermarkPresetService {
-  constructor(
-    private readonly repo: WatermarkRepository,
-    private readonly storage: StorageBrokerService,
-    private readonly quota: QuotaAndRetentionService,
-  ) {}
+export async function handleListWatermarks(
+  request: Request,
+  deps: WatermarkServiceDeps = getDefaultDeps(),
+): Promise<NextResponse> {
+  try {
+    const { user } = await deps.requireUser(request.headers);
 
-  private async toPresetItem(
-    userId: string,
-    row: WatermarkPresetRow,
-  ): Promise<WatermarkPresetItem> {
-    const signed = await this.storage.issueSignedDownloadUrl({
-      userId,
-      folder: "watermarks",
-      storageKey: row.storage_key,
-      ttlSeconds: SIGNED_URL_TTL_SECONDS,
-    });
+    const rows = await deps.db
+      .select()
+      .from(watermarks)
+      .where(eq(watermarks.userId, user.id))
+      .orderBy(desc(watermarks.createdAt));
 
-    return {
-      id: row.id,
-      name: row.name,
-      mime_type: row.mime_type,
-      file_size_bytes: row.file_size_bytes,
-      width: row.width,
-      height: row.height,
-      is_default: row.is_default,
-      preview_url: signed.url,
-      created_at: row.created_at,
-    };
-  }
-
-  async listPresets(userId: string): Promise<ListWatermarksResponse> {
-    const [rows, usage] = await Promise.all([
-      this.repo.listByUser(userId),
-      this.quota.getUsage(userId),
+    const [items, usage] = await Promise.all([
+      Promise.all(
+        rows.map((row) => serializeWatermarkRow(row, user.id, deps.broker)),
+      ),
+      getUserQuotaUsage(user.id, deps.db),
     ]);
 
-    const items = await Promise.all(
-      rows.map((row) => this.toPresetItem(userId, row)),
-    );
-
-    return { items, usage };
+    return apiOk({ items, usage: serializeQuota(usage) }, 200);
+  } catch (error) {
+    return handleRouteError(error);
   }
+}
 
-  async presignPresetUpload(
-    userId: string,
-    input: PresignWatermarkRequest,
-  ): Promise<PresignWatermarkResponse> {
-    await this.quota.assertCanUploadPreset(userId, input.file_size_bytes);
-    const ext = MIME_TO_EXT[input.mime_type];
+export async function handlePresignWatermark(
+  request: Request,
+  deps: WatermarkServiceDeps = getDefaultDeps(),
+): Promise<NextResponse> {
+  try {
+    const { user } = await deps.requireUser(request.headers);
+    const body = await readJsonBody(request);
+    const parsed = presignWatermarkSchema.parse(body);
 
-    const signed = await this.storage.issueSignedUploadUrl({
-      userId,
+    await assertPresetQuotaAvailable(user.id, parsed.file_size_bytes, deps.db);
+
+    const issued = await deps.broker.issueUploadUrl({
       folder: "watermarks",
-      extension: ext,
-      contentType: input.mime_type,
-      contentLength: input.file_size_bytes,
-      ttlSeconds: SIGNED_URL_TTL_SECONDS,
+      userId: user.id,
+      mimeType: parsed.mime_type,
     });
 
-    return {
-      upload_token: randomUUID(),
-      storage_key: signed.storageKey,
-      upload_url: signed.uploadUrl,
-      expires_in_seconds: signed.expiresInSeconds,
-    };
+    return apiOk(
+      {
+        upload_token: randomUUID(),
+        storage_key: issued.storageKey,
+        upload_url: issued.uploadUrl,
+        expires_in_seconds: issued.expiresInSeconds,
+      },
+      200,
+    );
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return handleRouteError(
+        new ApiHttpError(400, "INVALID_JSON", "Format JSON request tidak valid."),
+      );
+    }
+    return handleRouteError(error);
   }
+}
 
-  async confirmPresetUpload(
-    userId: string,
-    input: ConfirmWatermarkRequest,
-  ): Promise<{ item: WatermarkPresetItem }> {
-    const verifiedKey = assertUserOwnedStorageKey(
-      userId,
-      "watermarks",
-      input.storage_key,
-    );
+export async function handleConfirmWatermark(
+  request: Request,
+  deps: WatermarkServiceDeps = getDefaultDeps(),
+): Promise<NextResponse> {
+  try {
+    const { user } = await deps.requireUser(request.headers);
+    const body = await readJsonBody(request);
+    const parsed = confirmWatermarkSchema.parse(body);
 
-    const head = await this.storage.headOwnedObject(
-      userId,
-      "watermarks",
-      verifiedKey,
-    );
-    if (!head || !head.exists) {
-      throw new AppApiError(
-        "UPLOAD_NOT_FOUND",
-        "Berkas watermark belum selesai diunggah ke storage privat.",
-        400,
+    await assertPresetQuotaAvailable(user.id, parsed.file_size_bytes, deps.db);
+    await deps.broker.verifyUserObjectExists({
+      folder: "watermarks",
+      userId: user.id,
+      storageKey: parsed.storage_key,
+    });
+
+    if (parsed.set_as_default) {
+      await deps.db
+        .update(watermarks)
+        .set({ isDefault: false, updatedAt: new Date() })
+        .where(eq(watermarks.userId, user.id));
+    }
+
+    const [created] = await deps.db
+      .insert(watermarks)
+      .values({
+        userId: user.id,
+        name: parsed.name,
+        storageKey: parsed.storage_key,
+        mimeType: parsed.mime_type,
+        fileSizeBytes: parsed.file_size_bytes,
+        width: parsed.width,
+        height: parsed.height,
+        isDefault: parsed.set_as_default,
+      })
+      .returning();
+
+    if (!created) {
+      throw new ApiHttpError(
+        500,
+        "CREATE_PRESET_FAILED",
+        "Gagal menyimpan preset watermark.",
       );
     }
 
-    const effectiveBytes =
-      typeof head.contentLength === "number" && head.contentLength > 0
-        ? head.contentLength
-        : input.file_size_bytes;
+    if (parsed.set_as_default) {
+      await deps.db
+        .update(userSettings)
+        .set({ defaultWatermarkId: created.id, updatedAt: new Date() })
+        .where(eq(userSettings.userId, user.id));
+    }
 
-    await this.quota.assertCanUploadPreset(userId, effectiveBytes);
-
-    const created = await this.repo.insertPreset({
-      user_id: userId,
-      name: input.name,
-      storage_key: verifiedKey,
-      mime_type: input.mime_type,
-      file_size_bytes: effectiveBytes,
-      width: input.width,
-      height: input.height,
-      is_default: Boolean(input.set_as_default),
-    });
-
-    return {
-      item: await this.toPresetItem(userId, created),
-    };
+    const item = await serializeWatermarkRow(created, user.id, deps.broker);
+    return apiOk({ item }, 201);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return handleRouteError(
+        new ApiHttpError(400, "INVALID_JSON", "Format JSON request tidak valid."),
+      );
+    }
+    return handleRouteError(error);
   }
+}
 
-  async updatePreset(
-    userId: string,
-    presetId: string,
-    patch: UpdateWatermarkRequest,
-  ): Promise<{ item: WatermarkPresetItem }> {
-    const updated = await this.repo.updatePreset(userId, presetId, patch);
+export async function handleUpdateWatermark(
+  request: Request,
+  watermarkId: string,
+  deps: WatermarkServiceDeps = getDefaultDeps(),
+): Promise<NextResponse> {
+  try {
+    const { user } = await deps.requireUser(request.headers);
+    const validId = uuidSchema.parse(watermarkId);
+    const body = await readJsonBody(request);
+    const parsed = updateWatermarkSchema.parse(body);
+
+    const [existing] = await deps.db
+      .select()
+      .from(watermarks)
+      .where(and(eq(watermarks.id, validId), eq(watermarks.userId, user.id)))
+      .limit(1);
+
+    if (!existing) {
+      throw new ApiHttpError(
+        404,
+        "WATERMARK_NOT_FOUND",
+        "Preset watermark tidak ditemukan.",
+      );
+    }
+
+    if (parsed.is_default === true) {
+      await deps.db
+        .update(watermarks)
+        .set({ isDefault: false, updatedAt: new Date() })
+        .where(eq(watermarks.userId, user.id));
+    }
+
+    const [updated] = await deps.db
+      .update(watermarks)
+      .set({
+        ...(parsed.name !== undefined ? { name: parsed.name } : {}),
+        ...(parsed.is_default !== undefined
+          ? { isDefault: parsed.is_default }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(watermarks.id, validId), eq(watermarks.userId, user.id)))
+      .returning();
+
     if (!updated) {
-      throw new AppApiError(
-        "PRESET_NOT_FOUND",
-        "Preset watermark tidak ditemukan.",
+      throw new ApiHttpError(
         404,
+        "WATERMARK_NOT_FOUND",
+        "Preset watermark tidak ditemukan.",
       );
     }
 
-    return {
-      item: await this.toPresetItem(userId, updated),
-    };
-  }
+    if (parsed.is_default === true) {
+      await deps.db
+        .update(userSettings)
+        .set({ defaultWatermarkId: updated.id, updatedAt: new Date() })
+        .where(eq(userSettings.userId, user.id));
+    } else if (parsed.is_default === false && existing.isDefault) {
+      await deps.db
+        .update(userSettings)
+        .set({ defaultWatermarkId: null, updatedAt: new Date() })
+        .where(eq(userSettings.userId, user.id));
+    }
 
-  async deletePreset(
-    userId: string,
-    presetId: string,
-  ): Promise<{ deleted_id: string; usage: QuotaUsage }> {
-    const removed = await this.repo.deletePreset(userId, presetId);
-    if (!removed) {
-      throw new AppApiError(
-        "PRESET_NOT_FOUND",
-        "Preset watermark tidak ditemukan.",
+    const item = await serializeWatermarkRow(updated, user.id, deps.broker);
+    return apiOk({ item }, 200);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return handleRouteError(
+        new ApiHttpError(400, "INVALID_JSON", "Format JSON request tidak valid."),
+      );
+    }
+    return handleRouteError(error);
+  }
+}
+
+export async function handleDeleteWatermark(
+  request: Request,
+  watermarkId: string,
+  deps: WatermarkServiceDeps = getDefaultDeps(),
+): Promise<NextResponse> {
+  try {
+    const { user } = await deps.requireUser(request.headers);
+    const validId = uuidSchema.parse(watermarkId);
+
+    const [deleted] = await deps.db
+      .delete(watermarks)
+      .where(and(eq(watermarks.id, validId), eq(watermarks.userId, user.id)))
+      .returning();
+
+    if (!deleted) {
+      throw new ApiHttpError(
         404,
+        "WATERMARK_NOT_FOUND",
+        "Preset watermark tidak ditemukan.",
       );
     }
 
-    await this.storage.deleteOwnedObject(
-      userId,
-      "watermarks",
-      removed.storage_key,
-    );
-    const usage = await this.quota.getUsage(userId);
+    await deps.broker
+      .deleteUserObject({
+        folder: "watermarks",
+        userId: user.id,
+        storageKey: deleted.storageKey,
+      })
+      .catch(() => undefined);
 
-    return {
-      deleted_id: removed.id,
-      usage,
-    };
+    const usage = await getUserQuotaUsage(user.id, deps.db);
+    return apiOk(
+      {
+        deleted_id: deleted.id,
+        usage: serializeQuota(usage),
+      },
+      200,
+    );
+  } catch (error) {
+    return handleRouteError(error);
   }
 }
-
-export async function createWatermarkPresetService(): Promise<WatermarkPresetService> {
-  const dbClient =
-    createSupabaseAdminClient() ?? (await createSupabaseServerClient());
-  if (!dbClient) {
-    throw new AppApiError(
-      "SERVICE_UNAVAILABLE",
-      "Layanan Supabase belum dikonfigurasi pada server.",
-      503,
-    );
-  }
-
-  const storage = createStorageBrokerFromEnv(dbClient);
-  const quota = createQuotaService(dbClient);
-  return new WatermarkPresetService(
-    new SupabaseWatermarkRepository(dbClient),
-    storage,
-    quota,
-  );
-}
-

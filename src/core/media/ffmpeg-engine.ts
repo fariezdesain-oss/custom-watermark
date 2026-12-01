@@ -1,432 +1,381 @@
-import type { WatermarkConfig } from "@/core/domain";
-import type { Dimensions } from "@/core/watermark";
-import {
-  VIDEO_WARNING_BYTES,
-  VIDEO_WARNING_DURATION_SECONDS,
-  VIDEO_WARNING_MAX_DIMENSION,
-} from "@/shared/constants";
-import { renderWatermarkOverlayPng } from "./canvas-engine";
+import { ALLOWED_VIDEO_MIME_TYPES } from "@/core/constants";
+import type { WatermarkConfig } from "@/core/domain/watermark-config";
+import { renderWatermarkOverlayPng } from "@/core/media/canvas-engine";
 
-export const FFMPEG_SCRIPT_PATH = "/vendor/ffmpeg/ffmpeg.js";
-export const FFMPEG_CORE_JS_PATH = "/vendor/ffmpeg/ffmpeg-core.js";
-export const FFMPEG_CORE_WASM_PATH = "/vendor/ffmpeg/ffmpeg-core.wasm";
+export const FFMPEG_CORE_PATH = "/vendor/ffmpeg/ffmpeg-core.js";
+export const FFMPEG_WASM_PATH = "/vendor/ffmpeg/ffmpeg-core.wasm";
+export const FFMPEG_VENDOR_CACHE_NAME = "wm-studio-ffmpeg-vendor-v1";
 
-export type AllowedVideoMime = "video/mp4" | "video/webm" | "video/quicktime";
+export const VIDEO_SOFT_LIMIT_BYTES = 100 * 1024 * 1024;
+export const VIDEO_SOFT_LIMIT_SECONDS = 180;
+export const VIDEO_SOFT_LIMIT_LONG_EDGE_PX = 1920;
 
-export type VideoValidationResult =
-  | { ok: true; mimeType: AllowedVideoMime }
-  | { ok: false; message: string };
-
-export interface VideoMetadataSummary {
-  fileSizeBytes: number;
-  durationSeconds: number;
-  width: number;
-  height: number;
+export interface VideoAdvisory {
+  hasWarning: boolean;
+  warnings: string[];
 }
 
-export interface FfmpegInstanceAdapter {
-  load(urls: { coreURL: string; wasmURL: string }): Promise<boolean>;
-  onProgress(cb: (event: { progress: number }) => void): void;
-  offProgress(cb: (event: { progress: number }) => void): void;
-  writeFile(path: string, data: Uint8Array): Promise<boolean>;
-  readFile(path: string): Promise<Uint8Array>;
-  deleteFile(path: string): Promise<boolean>;
-  exec(args: string[]): Promise<number>;
-  terminate(): void;
+export interface FfmpegProgressEvent {
+  progress: number;
+  time?: number;
 }
 
-export interface FfmpegEngineDeps {
-  createAdapter?: () => Promise<FfmpegInstanceAdapter>;
-  renderOverlayPng?: (
-    videoDim: Dimensions,
-    watermarkFile: Blob,
-    config: WatermarkConfig
-  ) => Promise<Blob>;
+export interface FfmpegInstanceLike {
+  loaded: boolean;
+  on: (event: "progress", cb: (event: FfmpegProgressEvent) => void) => void;
+  off: (event: "progress", cb: (event: FfmpegProgressEvent) => void) => void;
+  load: (config: { coreURL: string; wasmURL: string }) => Promise<boolean>;
+  writeFile: (path: string, data: Uint8Array) => Promise<boolean>;
+  exec: (args: string[]) => Promise<number>;
+  readFile: (path: string) => Promise<Uint8Array | string>;
+  deleteFile: (path: string) => Promise<boolean>;
+  terminate: () => void;
 }
 
-const ALLOWED_VIDEO_MIMES = new Set<AllowedVideoMime>([
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-]);
-
-function inferVideoMimeFromName(name?: string): AllowedVideoMime | null {
-  if (!name) return null;
-  const lower = name.toLowerCase();
-  if (lower.endsWith(".mp4") || lower.endsWith(".m4v")) return "video/mp4";
-  if (lower.endsWith(".webm")) return "video/webm";
-  if (lower.endsWith(".mov")) return "video/quicktime";
-  return null;
-}
-
-export function validateSourceVideoFile(file: {
-  type: string;
-  size: number;
-  name?: string;
-}): VideoValidationResult {
-  const mime =
-    (ALLOWED_VIDEO_MIMES.has(file.type as AllowedVideoMime)
-      ? (file.type as AllowedVideoMime)
-      : inferVideoMimeFromName(file.name)) ?? null;
-
-  if (!mime) {
-    return {
-      ok: false,
-      message:
-        "Format video tidak didukung. Gunakan file video MP4, WebM, atau MOV.",
-    };
-  }
-
-  if (file.size <= 0) {
-    return {
-      ok: false,
-      message: "File video kosong atau tidak dapat dibaca.",
-    };
-  }
-
-  return { ok: true, mimeType: mime };
-}
-
-export function evaluateVideoPerformanceWarnings(
-  meta: VideoMetadataSummary
-): string[] {
-  const warnings: string[] = [];
-
-  if (meta.fileSizeBytes > VIDEO_WARNING_BYTES) {
-    warnings.push(
-      "Ukuran video melebihi 100 MB. Proses render di browser mungkin memakan memori dan waktu lebih lama."
-    );
-  }
-
-  if (meta.durationSeconds > VIDEO_WARNING_DURATION_SECONDS) {
-    warnings.push(
-      "Durasi video lebih dari 3 menit. Disarankan tetap membuka tab browser hingga ekspor selesai."
-    );
-  }
-
-  const maxSide = Math.max(meta.width, meta.height);
-  const minSide = Math.min(meta.width, meta.height);
-  if (maxSide > VIDEO_WARNING_MAX_DIMENSION || minSide > 1080) {
-    warnings.push(
-      "Resolusi video di atas 1080p (misalnya 1440p atau 4K). Perangkat dengan RAM terbatas dapat berjalan lebih lambat."
-    );
-  }
-
-  return warnings;
-}
-
-interface BrowserFfmpegGlobal {
-  FFmpeg: new () => {
-    load(opts: { coreURL: string; wasmURL: string }): Promise<boolean>;
-    on(event: "progress", cb: (event: { progress: number }) => void): void;
-    off(event: "progress", cb: (event: { progress: number }) => void): void;
-    writeFile(path: string, data: Uint8Array): Promise<boolean>;
-    readFile(path: string): Promise<Uint8Array | string>;
-    deleteFile(path: string): Promise<boolean>;
-    exec(args: string[]): Promise<number>;
-    terminate(): void;
-  };
-}
-
-function loadSelfHostedFfmpegScript(): Promise<BrowserFfmpegGlobal> {
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    return Promise.reject(
-      new Error("FFmpeg.wasm hanya dapat dimuat di lingkungan browser.")
-    );
-  }
-
-  const win = window as unknown as { FFmpegWASM?: BrowserFfmpegGlobal };
-  if (win.FFmpegWASM?.FFmpeg) {
-    return Promise.resolve(win.FFmpegWASM);
-  }
-
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${FFMPEG_SCRIPT_PATH}"]`
-    );
-    if (existing) {
-      existing.addEventListener("load", () => {
-        if (win.FFmpegWASM?.FFmpeg) resolve(win.FFmpegWASM);
-        else reject(new Error("Gagal menginisialisasi skrip lokal FFmpeg."));
-      });
-      existing.addEventListener("error", () =>
-        reject(new Error("Gagal mengunduh skrip lokal /vendor/ffmpeg/ffmpeg.js."))
-      );
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = FFMPEG_SCRIPT_PATH;
-    script.async = true;
-    script.onload = () => {
-      if (win.FFmpegWASM?.FFmpeg) {
-        resolve(win.FFmpegWASM);
-      } else {
-        reject(new Error("Skrip FFmpeg lokal tidak mengekspor FFmpegWASM."));
-      }
-    };
-    script.onerror = () => {
-      reject(new Error("Gagal memuat aset lokal /vendor/ffmpeg/ffmpeg.js."));
-    };
-    document.head.appendChild(script);
-  });
-}
-
-async function createBrowserFfmpegAdapter(): Promise<FfmpegInstanceAdapter> {
-  const { FFmpeg } = await loadSelfHostedFfmpegScript();
-  const ffmpeg = new FFmpeg();
-
-  const resolveSelfHostedUrl = (path: string) =>
-    typeof window !== "undefined" && path.startsWith("/")
-      ? `${window.location.origin}${path}`
-      : path;
-
-  return {
-    load: ({ coreURL, wasmURL }) =>
-      ffmpeg.load({
-        coreURL: resolveSelfHostedUrl(coreURL),
-        wasmURL: resolveSelfHostedUrl(wasmURL),
-      }),
-    onProgress: (cb) => ffmpeg.on("progress", cb),
-    offProgress: (cb) => ffmpeg.off("progress", cb),
-    writeFile: (path, data) => ffmpeg.writeFile(path, data),
-    readFile: async (path) => {
-      const data = await ffmpeg.readFile(path);
-      if (data instanceof Uint8Array) return data;
-      return new TextEncoder().encode(data);
-    },
-    deleteFile: (path) => ffmpeg.deleteFile(path),
-    exec: (args) => ffmpeg.exec(args),
-    terminate: () => ffmpeg.terminate(),
-  };
+export interface FfmpegRuntimeDeps {
+  createInstance: () => Promise<FfmpegInstanceLike>;
+  resolveAssetUrl: (path: string, mimeType: string) => Promise<string>;
+  renderOverlayPng: typeof renderWatermarkOverlayPng;
 }
 
 export interface RenderVideoParams {
-  videoFile: Blob;
-  videoFilename: string;
-  videoDim: Dimensions;
+  videoFile: Blob & { name?: string };
+  videoWidth: number;
+  videoHeight: number;
   watermarkFile: Blob;
   config: WatermarkConfig;
-  onStatus?: (message: string) => void;
   onProgress?: (percent: number) => void;
+  onStatus?: (message: string) => void;
 }
 
-export interface RenderVideoOutput {
-  blob: Blob;
+export interface RenderedVideoOutput {
+  outputBlob: Blob;
   mimeType: "video/mp4";
   width: number;
   height: number;
 }
 
-export class FfmpegVideoEngine {
-  private adapter: FfmpegInstanceAdapter | null = null;
-  private loaded = false;
-  private loadingPromise: Promise<void> | null = null;
-  private activeAbortReject: ((reason?: Error) => void) | null = null;
-  private readonly createAdapter: () => Promise<FfmpegInstanceAdapter>;
-  private readonly renderOverlayPng: (
-    videoDim: Dimensions,
-    watermarkFile: Blob,
-    config: WatermarkConfig
-  ) => Promise<Blob>;
+/**
+ * Validates whether a local video file uses an accepted MIME type or extension.
+ */
+export function validateSourceVideoFile(file: {
+  type: string;
+  name?: string;
+  size: number;
+}): { valid: boolean; error?: string } {
+  const lowerName = (file.name ?? "").toLowerCase();
+  const hasAllowedExt =
+    lowerName.endsWith(".mp4") ||
+    lowerName.endsWith(".webm") ||
+    lowerName.endsWith(".mov");
 
-  constructor(deps: FfmpegEngineDeps = {}) {
-    this.createAdapter = deps.createAdapter ?? createBrowserFfmpegAdapter;
-    this.renderOverlayPng =
-      deps.renderOverlayPng ??
-      ((dim, wm, cfg) => renderWatermarkOverlayPng(dim, wm, cfg));
+  const hasAllowedMime = ALLOWED_VIDEO_MIME_TYPES.includes(
+    file.type as (typeof ALLOWED_VIDEO_MIME_TYPES)[number],
+  );
+
+  if (!hasAllowedMime && !hasAllowedExt) {
+    return {
+      valid: false,
+      error: "Format video harus MP4, WebM, atau MOV.",
+    };
+  }
+  if (file.size <= 0) {
+    return {
+      valid: false,
+      error: "File video kosong atau tidak terbaca.",
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Evaluates adaptive soft performance advisories for large/long/4K videos without hard-blocking.
+ */
+export function evaluateVideoAdvisory(meta: {
+  sizeBytes: number;
+  durationSeconds?: number;
+  width?: number;
+  height?: number;
+}): VideoAdvisory {
+  const warnings: string[] = [];
+
+  if (meta.sizeBytes > VIDEO_SOFT_LIMIT_BYTES) {
+    warnings.push(
+      "Ukuran video melebihi 100 MB; proses render di memori browser mungkin memerlukan waktu lebih lama.",
+    );
+  }
+  if ((meta.durationSeconds ?? 0) > VIDEO_SOFT_LIMIT_SECONDS) {
+    warnings.push(
+      "Durasi video di atas 3 menit; pastikan tab browser tetap terbuka selama proses render MP4.",
+    );
+  }
+  if (
+    Math.max(meta.width ?? 0, meta.height ?? 0) > VIDEO_SOFT_LIMIT_LONG_EDGE_PX
+  ) {
+    warnings.push(
+      "Resolusi di atas 1080p terdeteksi; perangkat mobile disarankan memakai video hingga Full HD.",
+    );
   }
 
-  isLoaded(): boolean {
-    return this.loaded;
+  return {
+    hasWarning: warnings.length > 0,
+    warnings,
+  };
+}
+
+export function normalizeVideoExtension(
+  filename?: string,
+  mimeType?: string,
+): "mp4" | "webm" | "mov" {
+  const lower = (filename ?? "").toLowerCase();
+  if (lower.endsWith(".webm") || mimeType === "video/webm") return "webm";
+  if (lower.endsWith(".mov") || mimeType === "video/quicktime") return "mov";
+  return "mp4";
+}
+
+/**
+ * Builds deterministic FFmpeg arguments compositing overlay.png over the full video duration.
+ */
+export function buildVideoWatermarkArgs(inputFilename: string): string[] {
+  return [
+    "-i",
+    inputFilename,
+    "-i",
+    "overlay.png",
+    "-filter_complex",
+    "[0:v][1:v]overlay=0:0:format=auto",
+    "-map",
+    "0:v:0",
+    "-map",
+    "0:a?",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "128k",
+    "-movflags",
+    "+faststart",
+    "output.mp4",
+  ];
+}
+
+async function fetchWithCacheStorage(
+  path: string,
+  mimeType: string,
+): Promise<string> {
+  if (typeof window === "undefined") {
+    throw new Error("FFmpeg.wasm hanya dapat dijalankan di browser.");
   }
 
-  async ensureLoaded(onStatus?: (message: string) => void): Promise<void> {
-    if (this.loaded && this.adapter) {
-      return;
-    }
-    if (this.loadingPromise) {
-      return this.loadingPromise;
-    }
-
-    this.loadingPromise = (async () => {
-      onStatus?.("Menyiapkan engine video lokal (/vendor/ffmpeg/)...");
-      const adapter = await this.createAdapter();
-      await adapter.load({
-        coreURL: FFMPEG_CORE_JS_PATH,
-        wasmURL: FFMPEG_CORE_WASM_PATH,
-      });
-      this.adapter = adapter;
-      this.loaded = true;
-    })();
-
+  let response: Response | undefined;
+  if ("caches" in window) {
     try {
-      await this.loadingPromise;
-    } finally {
-      this.loadingPromise = null;
-    }
-  }
-
-  abort(): void {
-    const rejectActive = this.activeAbortReject;
-    this.activeAbortReject = null;
-
-    if (this.adapter) {
-      try {
-        this.adapter.terminate();
-      } catch {
-        // Ignore terminate errors on already closed workers
+      const cache = await window.caches.open(FFMPEG_VENDOR_CACHE_NAME);
+      response = (await cache.match(path)) ?? undefined;
+      if (!response) {
+        const fetched = await fetch(path);
+        if (fetched.ok) {
+          await cache.put(path, fetched.clone());
+        }
+        response = fetched;
       }
-      this.adapter = null;
+    } catch {
+      response = undefined;
     }
-    this.loaded = false;
-    this.loadingPromise = null;
-
-    rejectActive?.(new Error("Proses render video dibatalkan oleh pengguna."));
   }
 
-  async renderWatermarkedVideo(
-    params: RenderVideoParams
-  ): Promise<RenderVideoOutput> {
-    await this.ensureLoaded(params.onStatus);
+  if (!response) {
+    response = await fetch(path);
+  }
 
-    const adapter = this.adapter;
-    if (!adapter) {
-      throw new Error("Engine video belum siap.");
+  if (!response.ok) {
+    throw new Error(`Gagal memuat aset self-hosted ${path} (${response.status}).`);
+  }
+
+  const buffer = await response.arrayBuffer();
+  const blob = new Blob([buffer], { type: mimeType });
+  return URL.createObjectURL(blob);
+}
+
+async function defaultCreateInstance(): Promise<FfmpegInstanceLike> {
+  const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+  return new FFmpeg() as unknown as FfmpegInstanceLike;
+}
+
+const DEFAULT_RUNTIME_DEPS: FfmpegRuntimeDeps = {
+  createInstance: defaultCreateInstance,
+  resolveAssetUrl: fetchWithCacheStorage,
+  renderOverlayPng: renderWatermarkOverlayPng,
+};
+
+/**
+ * Lazy-loaded FFmpeg.wasm video watermarking wrapper hosted strictly under `/vendor/ffmpeg/`.
+ */
+export class FfmpegVideoEngine {
+  private readonly deps: FfmpegRuntimeDeps;
+  private instance: FfmpegInstanceLike | null = null;
+  private loadPromise: Promise<FfmpegInstanceLike> | null = null;
+  private createdBlobUrls: string[] = [];
+  private cancelled = false;
+
+  constructor(deps: Partial<FfmpegRuntimeDeps> = {}) {
+    this.deps = { ...DEFAULT_RUNTIME_DEPS, ...deps };
+  }
+
+  get isLoaded(): boolean {
+    return Boolean(this.instance?.loaded);
+  }
+
+  private revokeVendorUrls(): void {
+    for (const url of this.createdBlobUrls) {
+      if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(url);
+      }
+    }
+    this.createdBlobUrls = [];
+  }
+
+  /**
+   * Lazily initializes FFmpeg.wasm from local `/vendor/ffmpeg/` assets.
+   */
+  async ensureLoaded(
+    onStatus?: (message: string) => void,
+  ): Promise<FfmpegInstanceLike> {
+    if (this.instance?.loaded) {
+      return this.instance;
     }
 
-    const extMatch = params.videoFilename.toLowerCase().match(/\.(mp4|webm|mov|m4v)$/);
-    const inputExt = extMatch?.[1] ?? "mp4";
-    const inputPath = `input.${inputExt}`;
-    const overlayPath = "overlay.png";
-    const outputPath = "output.mp4";
+    if (this.loadPromise) {
+      return this.loadPromise;
+    }
 
+    this.cancelled = false;
+    this.loadPromise = (async () => {
+      onStatus?.("Menyiapkan engine video lokal (/vendor/ffmpeg/)...");
+      const [ffmpeg, coreURL, wasmURL] = await Promise.all([
+        this.deps.createInstance(),
+        this.deps.resolveAssetUrl(FFMPEG_CORE_PATH, "text/javascript"),
+        this.deps.resolveAssetUrl(FFMPEG_WASM_PATH, "application/wasm"),
+      ]);
+
+      this.createdBlobUrls.push(coreURL, wasmURL);
+
+      if (this.cancelled) {
+        this.revokeVendorUrls();
+        throw new Error("Proses video dibatalkan pengguna.");
+      }
+
+      await ffmpeg.load({ coreURL, wasmURL });
+      this.instance = ffmpeg;
+      return ffmpeg;
+    })().catch((error) => {
+      this.loadPromise = null;
+      this.revokeVendorUrls();
+      throw error;
+    });
+
+    return this.loadPromise;
+  }
+
+  /**
+   * Applies full-duration transparent PNG watermark overlay onto a local video file and returns MP4 Blob.
+   */
+  async processVideoWatermark(
+    params: RenderVideoParams,
+  ): Promise<RenderedVideoOutput> {
+    this.cancelled = false;
     params.onStatus?.("Membuat lapisan overlay watermark...");
-    const overlayBlob = await this.renderOverlayPng(
-      params.videoDim,
+
+    const overlayBlob = await this.deps.renderOverlayPng(
+      { width: params.videoWidth, height: params.videoHeight },
       params.watermarkFile,
-      params.config
+      params.config,
     );
 
-    const videoBytes = new Uint8Array(await params.videoFile.arrayBuffer());
-    const overlayBytes = new Uint8Array(await overlayBlob.arrayBuffer());
+    const ffmpeg = await this.ensureLoaded(params.onStatus);
+    if (this.cancelled) {
+      throw new Error("Proses render video dibatalkan.");
+    }
 
-    let aborted = false;
-    const progressHandler = (evt: { progress: number }) => {
-      if (aborted) return;
-      const pct = Math.min(100, Math.max(0, Math.round((evt.progress || 0) * 100)));
+    const ext = normalizeVideoExtension(
+      params.videoFile.name,
+      params.videoFile.type,
+    );
+    const inputName = `input.${ext}`;
+
+    const [videoBytes, overlayBytes] = await Promise.all([
+      params.videoFile.arrayBuffer().then((buf) => new Uint8Array(buf)),
+      overlayBlob.arrayBuffer().then((buf) => new Uint8Array(buf)),
+    ]);
+
+    const handleProgress = (event: FfmpegProgressEvent) => {
+      const pct = Math.min(
+        100,
+        Math.max(0, Math.round((event.progress || 0) * 100)),
+      );
       params.onProgress?.(pct);
     };
 
-    adapter.onProgress(progressHandler);
+    ffmpeg.on("progress", handleProgress);
 
     try {
-      await adapter.writeFile(inputPath, videoBytes);
-      await adapter.writeFile(overlayPath, overlayBytes);
+      params.onStatus?.("Merender video MP4 di browser...");
+      await ffmpeg.writeFile(inputName, videoBytes);
+      await ffmpeg.writeFile("overlay.png", overlayBytes);
 
-      params.onStatus?.("Merender watermark ke seluruh durasi video MP4...");
-
-      const abortPromise = new Promise<never>((_, reject) => {
-        this.activeAbortReject = (err) => {
-          aborted = true;
-          reject(err ?? new Error("Proses render video dibatalkan oleh pengguna."));
-        };
-      });
-
-      const audioArgs =
-        inputExt === "mp4" || inputExt === "m4v"
-          ? ["-c:a", "copy"]
-          : ["-c:a", "aac"];
-
-      const execPromise = adapter.exec([
-        "-i",
-        inputPath,
-        "-i",
-        overlayPath,
-        "-filter_complex",
-        "[0:v][1:v]overlay=0:0:format=auto",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-pix_fmt",
-        "yuv420p",
-        ...audioArgs,
-        "-movflags",
-        "+faststart",
-        outputPath,
-      ]);
-
-      const exitCode = await Promise.race([execPromise, abortPromise]);
-      this.activeAbortReject = null;
-
+      const exitCode = await ffmpeg.exec(buildVideoWatermarkArgs(inputName));
+      if (this.cancelled) {
+        throw new Error("Proses render video dibatalkan.");
+      }
       if (exitCode !== 0) {
-        throw new Error(
-          `FFmpeg gagal memproses video (kode keluar ${exitCode}). Pastikan format video valid.`
-        );
+        throw new Error(`FFmpeg menghentikan render (kode ${exitCode}).`);
       }
 
-      const rawOutput = await adapter.readFile(outputPath);
-      const outputBuffer = new Uint8Array(rawOutput);
-      params.onProgress?.(100);
+      const rawOutput = await ffmpeg.readFile("output.mp4");
+      const outputBytes =
+        typeof rawOutput === "string"
+          ? new TextEncoder().encode(rawOutput)
+          : new Uint8Array(rawOutput);
 
+      params.onProgress?.(100);
       return {
-        blob: new Blob([outputBuffer], { type: "video/mp4" }),
+        outputBlob: new Blob([outputBytes], { type: "video/mp4" }),
         mimeType: "video/mp4",
-        width: params.videoDim.width,
-        height: params.videoDim.height,
+        width: params.videoWidth,
+        height: params.videoHeight,
       };
     } finally {
-      this.activeAbortReject = null;
-      if (this.adapter === adapter) {
-        adapter.offProgress(progressHandler);
-        await Promise.allSettled([
-          adapter.deleteFile(inputPath),
-          adapter.deleteFile(overlayPath),
-          adapter.deleteFile(outputPath),
-        ]);
-      }
+      ffmpeg.off("progress", handleProgress);
+      await Promise.allSettled([
+        ffmpeg.deleteFile(inputName),
+        ffmpeg.deleteFile("overlay.png"),
+        ffmpeg.deleteFile("output.mp4"),
+      ]);
     }
   }
-}
 
-let singletonEngine: FfmpegVideoEngine | null = null;
-
-export function getFfmpegVideoEngine(): FfmpegVideoEngine {
-  if (!singletonEngine) {
-    singletonEngine = new FfmpegVideoEngine();
-  }
-  return singletonEngine;
-}
-
-export async function readVideoMetadata(file: File): Promise<VideoMetadataSummary> {
-  if (typeof document === "undefined") {
-    throw new Error("Pembacaan metadata video hanya tersedia di browser.");
-  }
-
-  const objectUrl = URL.createObjectURL(file);
-  const video = document.createElement("video");
-  video.preload = "metadata";
-  video.muted = true;
-
-  try {
-    await new Promise<void>((resolve, reject) => {
-      video.onloadedmetadata = () => resolve();
-      video.onerror = () =>
-        reject(new Error("Gagal membaca metadata file video di browser."));
-      video.src = objectUrl;
-    });
-
-    return {
-      fileSizeBytes: file.size,
-      durationSeconds: Number.isFinite(video.duration) ? video.duration : 0,
-      width: video.videoWidth || 1280,
-      height: video.videoHeight || 720,
-    };
-  } finally {
-    video.removeAttribute("src");
-    video.load();
-    URL.revokeObjectURL(objectUrl);
+  /**
+   * Aborts active encoding and terminates the underlying FFmpeg worker immediately.
+   */
+  cancel(): void {
+    this.cancelled = true;
+    this.instance?.terminate();
+    this.instance = null;
+    this.loadPromise = null;
+    this.revokeVendorUrls();
   }
 }
 
+let sharedVideoEngine: FfmpegVideoEngine | null = null;
+
+export function getSharedVideoEngine(): FfmpegVideoEngine {
+  if (!sharedVideoEngine) {
+    sharedVideoEngine = new FfmpegVideoEngine();
+  }
+  return sharedVideoEngine;
+}

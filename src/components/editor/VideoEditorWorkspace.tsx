@@ -30,18 +30,19 @@ import {
   getSharedVideoEngine,
   validateSourceVideoFile,
 } from "@/core/media/ffmpeg-engine";
+import type { ClientPresetItem, ClientQuotaUsage } from "@/lib/preset-client";
 import { useStudioTheme } from "@/lib/theme";
+import { EditorPresetSection } from "./EditorPresetSection";
 import {
   InteractiveWatermarkStage,
   type StageMediaSource,
   type StageWatermarkAsset,
 } from "./InteractiveWatermarkStage";
 import { WatermarkControlsPanel } from "./WatermarkControlsPanel";
-import type { ImageEditorPresetChip } from "./ImageEditorWorkspace";
 
 export interface VideoEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
-  initialPresets?: ImageEditorPresetChip[];
+  initialPresetId?: string | null;
   quotaSummaryLabel?: string;
 }
 
@@ -109,7 +110,7 @@ async function readLogoDimensions(
  */
 export function VideoEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
-  initialPresets = [],
+  initialPresetId = null,
   quotaSummaryLabel = "Kuota: 0 / 250 MB",
 }: VideoEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
@@ -127,7 +128,7 @@ export function VideoEditorWorkspace({
   const [watermarkPreview, setWatermarkPreview] =
     useState<StageWatermarkAsset | null>(null);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
-  const [presets] = useState<ImageEditorPresetChip[]>(initialPresets);
+  const [quotaLabel, setQuotaLabel] = useState(quotaSummaryLabel);
 
   const [advisoryWarnings, setAdvisoryWarnings] = useState<string[]>([]);
   const [progressPercent, setProgressPercent] = useState(0);
@@ -226,11 +227,11 @@ export function VideoEditorWorkspace({
   }, []);
 
   const handleSelectPreset = useCallback(
-    async (preset: ImageEditorPresetChip) => {
+    async (preset: ClientPresetItem) => {
       setStatusState("loading");
       setStatusMessage(`Memuat preset "${preset.name}"...`);
       try {
-        const res = await fetch(preset.previewUrl);
+        const res = await fetch(preset.preview_url);
         if (!res.ok) throw new Error("Fetch failed");
         const blob = await res.blob();
         if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
@@ -254,6 +255,12 @@ export function VideoEditorWorkspace({
     },
     [],
   );
+
+  const handleQuotaLoaded = useCallback((usage: ClientQuotaUsage) => {
+    const usedMb = (usage.used_bytes / (1024 * 1024)).toFixed(1);
+    const totalMb = Math.round(usage.storage_quota_bytes / (1024 * 1024));
+    setQuotaLabel(`Kuota: ${usedMb} / ${totalMb} MB`);
+  }, []);
 
   const handleRenderVideo = async () => {
     if (!videoFile || !mediaPreview || !watermarkBlob) {
@@ -347,7 +354,7 @@ export function VideoEditorWorkspace({
             href="/history"
             className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
           >
-            <span className="cel-mono">{quotaSummaryLabel}</span>
+            <span className="cel-mono">{quotaLabel}</span>
           </Link>
         }
       />
@@ -560,39 +567,22 @@ export function VideoEditorWorkspace({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-xs font-bold">Preset Akun</span>
-                <Link
-                  href="/presets"
-                  className="text-xs font-semibold text-[var(--vk-color-muted)] underline"
-                >
-                  Kelola Preset
-                </Link>
-              </div>
-
-              {presets.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {presets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => void handleSelectPreset(preset)}
-                      className={`min-h-9 rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${
-                        activePresetId === preset.id
-                          ? "bg-[#FFE4F1] text-[#1D1A4A] shadow-[3px_3px_0_#FF5FA8]"
-                          : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_2px_0_var(--sk-soft)]"
-                      }`}
-                    >
-                      {preset.name}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--vk-color-muted)]">
-                  Unggah watermark PNG transparan atau muat preset tersimpan
-                  akun Anda.
-                </p>
-              )}
+              <EditorPresetSection
+                activePresetId={activePresetId}
+                currentWatermarkBlob={watermarkBlob}
+                currentWatermarkName={watermarkPreview?.name}
+                initialPresetIdToApply={initialPresetId}
+                onApplyPreset={handleSelectPreset}
+                onQuotaLoaded={handleQuotaLoaded}
+                onError={(msg) => {
+                  setStatusState("error");
+                  setStatusMessage(msg);
+                }}
+                onSuccess={(msg) => {
+                  setStatusState("success");
+                  setStatusMessage(msg);
+                }}
+              />
             </div>
 
             <WatermarkControlsPanel

@@ -3,8 +3,16 @@ import { requirePageSession } from "@/server/auth/route-guard";
 
 export const dynamic = "force-dynamic";
 
-export default async function VideoEditorPage() {
-  await requirePageSession("/editor/video");
+interface VideoEditorPageProps {
+  searchParams: Promise<{ preset?: string }>;
+}
 
-  return <VideoEditorWorkspace />;
+export default async function VideoEditorPage({
+  searchParams,
+}: VideoEditorPageProps) {
+  await requirePageSession("/editor/video");
+  const params = await searchParams;
+  const presetId = typeof params.preset === "string" ? params.preset : null;
+
+  return <VideoEditorWorkspace initialPresetId={presetId} />;
 }

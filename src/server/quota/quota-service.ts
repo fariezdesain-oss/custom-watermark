@@ -1,245 +1,200 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { QuotaUsage } from "@/core/domain";
+import { and, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import {
-  DEFAULT_USER_STORAGE_QUOTA_BYTES,
-  MAX_PRESETS_PER_USER,
-  MAX_SAVED_RESULT_BYTES,
-  MAX_WATERMARK_PRESET_BYTES,
-} from "@/shared/constants";
-import { AppApiError } from "../http";
+  MAX_PRESET_COUNT,
+  MAX_PRESET_FILE_BYTES,
+  MAX_RESULT_SAVE_BYTES,
+  USER_STORAGE_QUOTA_BYTES,
+} from "@/core/constants";
+import {
+  getDb,
+  profiles,
+  results,
+  watermarks,
+  type Database,
+} from "@/server/db";
+import { ApiHttpError } from "@/server/http/api-response";
+import {
+  getStorageBroker,
+  type StorageBrokerService,
+} from "@/server/storage/storage-broker";
 
-export type UserQuotaSnapshot = QuotaUsage;
-
-export interface ExpiredResultRecord {
-  id: string;
-  user_id: string;
-  storage_key: string;
-  thumbnail_storage_key: string | null;
-  file_size_bytes: number;
-  thumbnail_size_bytes: number;
-}
-
-export interface CleanupSummary {
-  cleaned_count: number;
-  freed_bytes: number;
-}
-
-export interface QuotaRepository {
-  getQuotaSnapshot(userId: string): Promise<UserQuotaSnapshot>;
-  listExpiredResults(nowIso: string, limit: number): Promise<ExpiredResultRecord[]>;
-  markResultsExpired(resultIds: string[]): Promise<void>;
+export interface QuotaUsage {
+  usedBytes: number;
+  storageQuotaBytes: number;
+  presetCount: number;
+  maxPresets: number;
 }
 
 /**
- * Supabase Postgres repository reading storage usage RPC, profile limits, and expired results.
+ * Computes exact storage quota & preset count strictly scoped to `userId`.
  */
-export class SupabaseQuotaRepository implements QuotaRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export async function getUserQuotaUsage(
+  userId: string,
+  dbClient: Database = getDb(),
+): Promise<QuotaUsage> {
+  const [profile] = await dbClient
+    .select({
+      storageQuotaBytes: profiles.storageQuotaBytes,
+      maxPresets: profiles.maxPresets,
+    })
+    .from(profiles)
+    .where(eq(profiles.id, userId))
+    .limit(1);
 
-  async getQuotaSnapshot(userId: string): Promise<UserQuotaSnapshot> {
-    const [{ data: profile }, { data: usageRows, error: rpcError }] =
-      await Promise.all([
-        this.client
-          .from("profiles")
-          .select("storage_quota_bytes, max_presets")
-          .eq("id", userId)
-          .maybeSingle(),
-        this.client.rpc("get_user_storage_usage", { p_user_id: userId }),
-      ]);
+  const [watermarkAgg] = await dbClient
+    .select({
+      count: sql<number>`count(*)::int`,
+      bytes: sql<number>`coalesce(sum(${watermarks.fileSizeBytes}), 0)::bigint`,
+    })
+    .from(watermarks)
+    .where(eq(watermarks.userId, userId));
 
-    if (rpcError) {
-      throw new AppApiError(
-        "QUOTA_QUERY_FAILED",
-        rpcError.message || "Gagal memeriksa penggunaan kuota penyimpanan.",
-        500,
-      );
-    }
-
-    const row = Array.isArray(usageRows) ? usageRows[0] : usageRows;
-    const usedBytes = Number(row?.used_bytes ?? 0);
-    const presetCount = Number(row?.preset_count ?? 0);
-
-    return {
-      used_bytes: Number.isFinite(usedBytes) ? Math.max(0, usedBytes) : 0,
-      storage_quota_bytes: Number(
-        profile?.storage_quota_bytes ?? DEFAULT_USER_STORAGE_QUOTA_BYTES,
+  const [resultAgg] = await dbClient
+    .select({
+      bytes: sql<number>`coalesce(sum(${results.fileSizeBytes} + ${results.thumbnailSizeBytes}), 0)::bigint`,
+    })
+    .from(results)
+    .where(
+      and(
+        eq(results.userId, userId),
+        inArray(results.status, ["pending_upload", "ready"]),
       ),
-      preset_count: Number.isFinite(presetCount) ? Math.max(0, presetCount) : 0,
-      max_presets: Number(profile?.max_presets ?? MAX_PRESETS_PER_USER),
-    };
-  }
+    );
 
-  async listExpiredResults(
-    nowIso: string,
-    limit: number,
-  ): Promise<ExpiredResultRecord[]> {
-    const { data, error } = await this.client
-      .from("results")
-      .select(
-        "id, user_id, storage_key, thumbnail_storage_key, file_size_bytes, thumbnail_size_bytes",
-      )
-      .eq("status", "ready")
-      .lte("expires_at", nowIso)
-      .order("expires_at", { ascending: true })
-      .limit(limit);
+  const watermarkBytes = Number(watermarkAgg?.bytes ?? 0);
+  const resultBytes = Number(resultAgg?.bytes ?? 0);
 
-    if (error) {
-      throw new AppApiError(
-        "CLEANUP_QUERY_FAILED",
-        error.message || "Gagal mengambil daftar hasil kedaluwarsa.",
-        500,
-      );
-    }
-
-    return (data ?? []).map((row) => ({
-      id: String(row.id),
-      user_id: String(row.user_id),
-      storage_key: String(row.storage_key),
-      thumbnail_storage_key: row.thumbnail_storage_key
-        ? String(row.thumbnail_storage_key)
-        : null,
-      file_size_bytes: Number(row.file_size_bytes ?? 0),
-      thumbnail_size_bytes: Number(row.thumbnail_size_bytes ?? 0),
-    }));
-  }
-
-  async markResultsExpired(resultIds: string[]): Promise<void> {
-    if (resultIds.length === 0) return;
-
-    const { error } = await this.client
-      .from("results")
-      .update({ status: "expired" })
-      .in("id", resultIds);
-
-    if (error) {
-      throw new AppApiError(
-        "CLEANUP_UPDATE_FAILED",
-        error.message || "Gagal menandai hasil kedaluwarsa di basis data.",
-        500,
-      );
-    }
-  }
+  return {
+    usedBytes: watermarkBytes + resultBytes,
+    storageQuotaBytes: profile?.storageQuotaBytes ?? USER_STORAGE_QUOTA_BYTES,
+    presetCount: Number(watermarkAgg?.count ?? 0),
+    maxPresets: profile?.maxPresets ?? MAX_PRESET_COUNT,
+  };
 }
 
 /**
- * Enforces per-user preset/storage quotas (20 presets, 10 MB preset, 100 MB result, 250 MB quota)
- * and performs 30-day retention cleanup across object storage + database.
+ * Validates preset file size (<= 10 MB), preset count (< 20), and account total quota (<= 250 MB).
  */
-export class QuotaAndRetentionService {
-  constructor(private readonly repository: QuotaRepository) {}
-
-  async getUsage(userId: string): Promise<QuotaUsage> {
-    return this.repository.getQuotaSnapshot(userId);
+export async function assertPresetQuotaAvailable(
+  userId: string,
+  newFileSizeBytes: number,
+  dbClient: Database = getDb(),
+): Promise<QuotaUsage> {
+  if (newFileSizeBytes <= 0) {
+    throw new ApiHttpError(400, "INVALID_FILE_SIZE", "Ukuran file preset tidak valid.");
+  }
+  if (newFileSizeBytes > MAX_PRESET_FILE_BYTES) {
+    throw new ApiHttpError(
+      413,
+      "PRESET_TOO_LARGE",
+      "Ukuran file preset maksimal 10 MB.",
+    );
   }
 
-  async assertCanUploadPreset(
-    userId: string,
-    fileSizeBytes: number,
-  ): Promise<QuotaUsage> {
-    if (fileSizeBytes <= 0) {
-      throw new AppApiError(
-        "INVALID_FILE_SIZE",
-        "Ukuran berkas watermark tidak valid.",
-        400,
-      );
-    }
-    if (fileSizeBytes > MAX_WATERMARK_PRESET_BYTES) {
-      throw new AppApiError(
-        "PAYLOAD_TOO_LARGE",
-        "Ukuran gambar watermark maksimal 10 MB per preset.",
-        413,
-      );
-    }
-
-    const usage = await this.repository.getQuotaSnapshot(userId);
-    if (usage.preset_count >= usage.max_presets) {
-      throw new AppApiError(
-        "PRESET_LIMIT_EXCEEDED",
-        `Batas maksimal ${usage.max_presets} preset watermark telah tercapai. Hapus preset lama terlebih dahulu.`,
-        409,
-      );
-    }
-    if (usage.used_bytes + fileSizeBytes > usage.storage_quota_bytes) {
-      throw new AppApiError(
-        "STORAGE_QUOTA_EXCEEDED",
-        "Kuota penyimpanan akun 250 MB penuh. Hapus hasil atau preset lama untuk melanjutkan.",
-        409,
-      );
-    }
-
-    return usage;
+  const usage = await getUserQuotaUsage(userId, dbClient);
+  if (usage.presetCount >= usage.maxPresets) {
+    throw new ApiHttpError(
+      409,
+      "PRESET_LIMIT_REACHED",
+      `Batas maksimal ${usage.maxPresets} preset watermark tercapai. Hapus preset lama terlebih dahulu.`,
+    );
   }
 
-  async assertCanSaveResult(
-    userId: string,
-    fileSizeBytes: number,
-    thumbnailSizeBytes = 0,
-  ): Promise<QuotaUsage> {
-    if (fileSizeBytes <= 0 || thumbnailSizeBytes < 0) {
-      throw new AppApiError(
-        "INVALID_FILE_SIZE",
-        "Ukuran berkas hasil watermark tidak valid.",
-        400,
-      );
-    }
-    if (fileSizeBytes > MAX_SAVED_RESULT_BYTES) {
-      throw new AppApiError(
-        "PAYLOAD_TOO_LARGE",
-        "Ukuran hasil watermark yang disimpan ke akun maksimal 100 MB.",
-        413,
-      );
-    }
-
-    const usage = await this.repository.getQuotaSnapshot(userId);
-    const totalNeeded = fileSizeBytes + thumbnailSizeBytes;
-    if (usage.used_bytes + totalNeeded > usage.storage_quota_bytes) {
-      throw new AppApiError(
-        "STORAGE_QUOTA_EXCEEDED",
-        "Kuota penyimpanan akun 250 MB tidak mencukupi untuk menyimpan hasil ini.",
-        409,
-      );
-    }
-
-    return usage;
+  if (usage.usedBytes + newFileSizeBytes > usage.storageQuotaBytes) {
+    throw new ApiHttpError(
+      409,
+      "STORAGE_QUOTA_EXCEEDED",
+      "Kuota penyimpanan akun penuh (250 MB). Hapus riwayat atau preset lama sebelum menyimpan.",
+    );
   }
 
-  async cleanupExpiredResults(options: {
-    deleteObjectByKey: (key: string) => Promise<void>;
-    now?: Date;
-    batchSize?: number;
-  }): Promise<CleanupSummary> {
-    const nowIso = (options.now ?? new Date()).toISOString();
-    const limit = Math.max(1, Math.min(500, options.batchSize ?? 100));
-    const expiredRows = await this.repository.listExpiredResults(nowIso, limit);
-
-    if (expiredRows.length === 0) {
-      return { cleaned_count: 0, freed_bytes: 0 };
-    }
-
-    const cleanedIds: string[] = [];
-    let freedBytes = 0;
-
-    for (const row of expiredRows) {
-      await options.deleteObjectByKey(row.storage_key);
-      if (row.thumbnail_storage_key) {
-        await options.deleteObjectByKey(row.thumbnail_storage_key);
-      }
-      cleanedIds.push(row.id);
-      freedBytes += row.file_size_bytes + row.thumbnail_size_bytes;
-    }
-
-    await this.repository.markResultsExpired(cleanedIds);
-
-    return {
-      cleaned_count: cleanedIds.length,
-      freed_bytes: freedBytes,
-    };
-  }
+  return usage;
 }
 
-export function createQuotaService(
-  client: SupabaseClient,
-): QuotaAndRetentionService {
-  return new QuotaAndRetentionService(new SupabaseQuotaRepository(client));
+/**
+ * Validates saved result file size (<= 100 MB) and account total quota (<= 250 MB).
+ */
+export async function assertResultSaveQuotaAvailable(
+  userId: string,
+  fileSizeBytes: number,
+  thumbnailSizeBytes: number,
+  dbClient: Database = getDb(),
+): Promise<QuotaUsage> {
+  if (fileSizeBytes <= 0 || thumbnailSizeBytes < 0) {
+    throw new ApiHttpError(400, "INVALID_FILE_SIZE", "Ukuran file hasil tidak valid.");
+  }
+  if (fileSizeBytes > MAX_RESULT_SAVE_BYTES) {
+    throw new ApiHttpError(
+      413,
+      "RESULT_TOO_LARGE",
+      "Ukuran file simpan maksimal 100 MB. Anda tetap dapat mengunduhnya langsung secara lokal.",
+    );
+  }
+
+  const usage = await getUserQuotaUsage(userId, dbClient);
+  if (
+    usage.usedBytes + fileSizeBytes + thumbnailSizeBytes >
+    usage.storageQuotaBytes
+  ) {
+    throw new ApiHttpError(
+      409,
+      "STORAGE_QUOTA_EXCEEDED",
+      "Kuota penyimpanan akun 250 MB sudah penuh. Hapus hasil lama di Riwayat untuk menyimpan hasil baru.",
+    );
+  }
+
+  return usage;
 }
 
+/**
+ * Deletes expired results (>= 30 days) from private R2/B2 storage and marks records expired.
+ */
+export async function cleanupExpiredResults(
+  now: Date = new Date(),
+  dbClient: Database = getDb(),
+  broker: StorageBrokerService = getStorageBroker(),
+): Promise<{ cleanedCount: number; freedBytes: number }> {
+  const expiredRows = await dbClient
+    .select({
+      id: results.id,
+      userId: results.userId,
+      storageKey: results.storageKey,
+      thumbnailStorageKey: results.thumbnailStorageKey,
+      fileSizeBytes: results.fileSizeBytes,
+      thumbnailSizeBytes: results.thumbnailSizeBytes,
+    })
+    .from(results)
+    .where(and(lte(results.expiresAt, now), ne(results.status, "deleted"), ne(results.status, "expired")));
+
+  let cleanedCount = 0;
+  let freedBytes = 0;
+
+  for (const row of expiredRows) {
+    await Promise.allSettled([
+      broker.deleteUserObject({
+        folder: "results",
+        userId: row.userId,
+        storageKey: row.storageKey,
+      }),
+      ...(row.thumbnailStorageKey
+        ? [
+            broker.deleteUserObject({
+              folder: "thumbnails",
+              userId: row.userId,
+              storageKey: row.thumbnailStorageKey,
+            }),
+          ]
+        : []),
+    ]);
+
+    await dbClient
+      .update(results)
+      .set({ status: "expired" })
+      .where(and(eq(results.id, row.id), eq(results.userId, row.userId)));
+
+    cleanedCount += 1;
+    freedBytes += Number(row.fileSizeBytes) + Number(row.thumbnailSizeBytes);
+  }
+
+  return { cleanedCount, freedBytes };
+}

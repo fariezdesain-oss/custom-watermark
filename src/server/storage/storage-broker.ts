@@ -7,18 +7,14 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { SIGNED_URL_TTL_SECONDS } from "@/shared/constants";
-import { createSupabaseAdminClient, isSupabaseConfigured } from "../auth/supabase";
-import { AppApiError } from "../http";
+import { SIGNED_URL_TTL_SECONDS } from "@/core/constants";
+import { ApiHttpError } from "@/server/http/api-response";
 
 export type StorageFolder = "watermarks" | "results" | "thumbnails";
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const EXT_REGEX = /^[a-z0-9]{2,5}$/;
-const MIN_SIGNED_URL_TTL_SECONDS = 300;
-const MAX_SIGNED_URL_TTL_SECONDS = 900;
+const MIN_SIGNED_URL_TTL = 300;
+const MAX_SIGNED_URL_TTL = 900;
+const ALLOWED_KEY_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "mp4"]);
 
 export interface ObjectMetadata {
   exists: boolean;
@@ -26,157 +22,126 @@ export interface ObjectMetadata {
   contentType?: string;
 }
 
-export interface SignedUploadParams {
-  key: string;
-  contentType: string;
-  contentLength?: number;
-  ttlSeconds: number;
-}
-
-export interface SignedDownloadParams {
-  key: string;
-  ttlSeconds: number;
-  downloadFilename?: string;
-}
-
+/**
+ * Abstract seam for private object storage backends (R2/B2 S3 or in-memory test adapter).
+ */
 export interface ObjectStorageAdapter {
-  createSignedUploadUrl(params: SignedUploadParams): Promise<string>;
-  createSignedDownloadUrl(params: SignedDownloadParams): Promise<string>;
-  headObject(key: string): Promise<ObjectMetadata | null>;
+  createSignedUploadUrl(params: {
+    key: string;
+    contentType: string;
+    expiresInSeconds?: number;
+  }): Promise<string>;
+  createSignedDownloadUrl(params: {
+    key: string;
+    filename?: string;
+    expiresInSeconds?: number;
+  }): Promise<string>;
+  headObject(key: string): Promise<ObjectMetadata>;
   deleteObject(key: string): Promise<void>;
 }
 
+function clampTtl(expiresInSeconds?: number): number {
+  const raw = expiresInSeconds ?? SIGNED_URL_TTL_SECONDS;
+  return Math.min(MAX_SIGNED_URL_TTL, Math.max(MIN_SIGNED_URL_TTL, raw));
+}
+
+function sanitizeAttachmentFilename(filename: string): string {
+  return filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "download";
+}
+
 /**
- * Normalizes and validates signed URL TTL so links always stay in 5-15 minute range.
+ * Maps MIME types to safe normalized file extensions.
  */
-export function clampSignedUrlTtl(ttlSeconds = SIGNED_URL_TTL_SECONDS): number {
-  if (!Number.isFinite(ttlSeconds)) {
-    return SIGNED_URL_TTL_SECONDS;
+export function mimeTypeToExtension(
+  mimeType: string,
+): "png" | "jpg" | "webp" | "mp4" {
+  switch (mimeType) {
+    case "image/png":
+      return "png";
+    case "image/jpeg":
+      return "jpg";
+    case "image/webp":
+      return "webp";
+    case "video/mp4":
+      return "mp4";
+    default:
+      throw new ApiHttpError(
+        400,
+        "UNSUPPORTED_MIME_TYPE",
+        "Format MIME file tidak didukung.",
+      );
   }
-  return Math.min(
-    MAX_SIGNED_URL_TTL_SECONDS,
-    Math.max(MIN_SIGNED_URL_TTL_SECONDS, Math.floor(ttlSeconds)),
-  );
-}
-
-function normalizeExtension(extension: string): string {
-  const cleaned = extension.trim().replace(/^\./, "").toLowerCase();
-  if (!EXT_REGEX.test(cleaned)) {
-    throw new AppApiError(
-      "INVALID_STORAGE_EXTENSION",
-      "Ekstensi berkas storage tidak valid.",
-      400,
-    );
-  }
-  return cleaned;
-}
-
-function sanitizeDownloadFilename(filename: string): string {
-  const stripped = filename
-    .replace(/[\r\n"]/g, "")
-    .replace(/[\\/]/g, "_")
-    .trim();
-  return stripped.length > 0 ? stripped.slice(0, 180) : "watermark-result";
 }
 
 /**
- * Generates an isolated object storage key strictly matching DB RLS & CHECK constraints:
- * `{folder}/{userId}/{uuid}.{ext}`
+ * Generates a strictly scoped user object key: `{folder}/{userId}/{uuid}.{ext}`.
  */
-export function buildUserStorageKey(params: {
-  userId: string;
-  folder: StorageFolder;
-  extension: string;
-  objectId?: string;
-}): string {
-  if (!UUID_REGEX.test(params.userId)) {
-    throw new AppApiError(
-      "INVALID_USER_ID",
-      "ID pengguna untuk kunci storage tidak valid.",
+export function buildUserObjectKey(
+  folder: StorageFolder,
+  userId: string,
+  ext: string,
+  objectId: string = randomUUID(),
+): string {
+  if (!userId || userId.includes("/") || userId.includes("..")) {
+    throw new ApiHttpError(400, "INVALID_USER_ID", "Identitas akun tidak valid.");
+  }
+  const normalizedExt = ext.toLowerCase().replace(/^\./, "");
+  if (!ALLOWED_KEY_EXTENSIONS.has(normalizedExt)) {
+    throw new ApiHttpError(
       400,
+      "INVALID_EXTENSION",
+      "Ekstensi file tidak diizinkan.",
     );
   }
-  const objectId = params.objectId ?? randomUUID();
-  if (!UUID_REGEX.test(objectId)) {
-    throw new AppApiError(
-      "INVALID_OBJECT_ID",
-      "ID objek storage tidak valid.",
-      400,
-    );
-  }
-  const ext = normalizeExtension(params.extension);
-  return `${params.folder}/${params.userId}/${objectId}.${ext}`;
+  return `${folder}/${userId}/${objectId}.${normalizedExt}`;
 }
 
 /**
- * Strictly validates that a client-supplied storage key belongs to `userId` and `folder`,
- * rejecting path traversal, encoded dots, query strings, wrong folder, or foreign user IDs.
+ * Enforces strict multi-tenant object key prefix isolation (`{folder}/{userId}/{uuid}.{ext}`).
  */
 export function assertUserOwnedStorageKey(
-  userId: string,
-  folder: StorageFolder,
   storageKey: string,
-): string {
-  const trimmed = storageKey.trim();
-  if (
-    !trimmed ||
-    trimmed.includes("..") ||
-    trimmed.includes("\\") ||
-    trimmed.includes("?") ||
-    trimmed.includes("#") ||
-    /%2e/i.test(trimmed) ||
-    /%2f/i.test(trimmed)
-  ) {
-    throw new AppApiError(
-      "FORBIDDEN_STORAGE_KEY",
-      "Kunci objek storage tidak valid atau dilarang.",
+  expectedFolder: StorageFolder,
+  authenticatedUserId: string,
+): void {
+  if (!authenticatedUserId || storageKey.includes("..")) {
+    throw new ApiHttpError(
       403,
+      "FORBIDDEN_STORAGE_KEY",
+      "Akses ke berkas storage ditolak.",
     );
   }
 
-  const segments = trimmed.split("/");
+  const segments = storageKey.split("/");
   if (segments.length !== 3) {
-    throw new AppApiError(
-      "FORBIDDEN_STORAGE_KEY",
-      "Struktur kunci objek storage tidak sesuai.",
-      403,
+    throw new ApiHttpError(
+      400,
+      "INVALID_STORAGE_KEY",
+      "Format kunci storage tidak valid.",
     );
   }
 
-  const keyFolder = segments[0];
-  const keyUserId = segments[1];
-  const filePart = segments[2];
-  if (!filePart || keyFolder !== folder || keyUserId !== userId) {
-    throw new AppApiError(
-      "FORBIDDEN_STORAGE_KEY",
-      "Anda tidak memiliki izin mengakses objek storage ini.",
+  const [folder, ownerId, filename] = segments;
+  if (folder !== expectedFolder || ownerId !== authenticatedUserId) {
+    throw new ApiHttpError(
       403,
+      "FORBIDDEN_STORAGE_KEY",
+      "Kunci berkas tidak sesuai kepemilikan akun terautentikasi.",
     );
   }
 
-  const dotIndex = filePart.lastIndexOf(".");
-  if (dotIndex <= 0) {
-    throw new AppApiError(
-      "FORBIDDEN_STORAGE_KEY",
-      "Nama objek storage tidak valid.",
-      403,
+  const filenamePattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|jpeg|webp|mp4)$/i;
+  if (!filename || !filenamePattern.test(filename)) {
+    throw new ApiHttpError(
+      400,
+      "INVALID_STORAGE_KEY",
+      "Nama file storage harus memakai pola UUID yang sah.",
     );
   }
-
-  const uuidPart = filePart.slice(0, dotIndex);
-  const extPart = filePart.slice(dotIndex + 1);
-  if (!UUID_REGEX.test(uuidPart) || !EXT_REGEX.test(extPart)) {
-    throw new AppApiError(
-      "FORBIDDEN_STORAGE_KEY",
-      "Identitas objek storage tidak valid.",
-      403,
-    );
-  }
-
-  return trimmed;
 }
 
-export interface S3AdapterConfig {
+export interface S3StorageConfig {
   endpoint: string;
   region: string;
   bucket: string;
@@ -185,17 +150,17 @@ export interface S3AdapterConfig {
 }
 
 /**
- * S3-compatible private bucket adapter (Cloudflare R2 / Backblaze B2).
+ * Production S3-compatible object storage adapter for Cloudflare R2 or Backblaze B2 private buckets.
  */
-export class S3ObjectStorageAdapter implements ObjectStorageAdapter {
+export class S3CompatibleStorageAdapter implements ObjectStorageAdapter {
   private readonly client: S3Client;
   private readonly bucket: string;
 
-  constructor(config: S3AdapterConfig) {
+  constructor(config: S3StorageConfig) {
     this.bucket = config.bucket;
     this.client = new S3Client({
-      endpoint: config.endpoint,
       region: config.region || "auto",
+      endpoint: config.endpoint,
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey,
@@ -204,41 +169,43 @@ export class S3ObjectStorageAdapter implements ObjectStorageAdapter {
     });
   }
 
-  async createSignedUploadUrl(params: SignedUploadParams): Promise<string> {
+  async createSignedUploadUrl(params: {
+    key: string;
+    contentType: string;
+    expiresInSeconds?: number;
+  }): Promise<string> {
     const command = new PutObjectCommand({
       Bucket: this.bucket,
       Key: params.key,
       ContentType: params.contentType,
-      ContentLength: params.contentLength,
     });
     return getSignedUrl(this.client, command, {
-      expiresIn: clampSignedUrlTtl(params.ttlSeconds),
+      expiresIn: clampTtl(params.expiresInSeconds),
     });
   }
 
-  async createSignedDownloadUrl(params: SignedDownloadParams): Promise<string> {
-    const safeFilename = params.downloadFilename
-      ? sanitizeDownloadFilename(params.downloadFilename)
-      : undefined;
-
+  async createSignedDownloadUrl(params: {
+    key: string;
+    filename?: string;
+    expiresInSeconds?: number;
+  }): Promise<string> {
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: params.key,
-      ...(safeFilename
+      ...(params.filename
         ? {
-            ResponseContentDisposition: `attachment; filename="${safeFilename}"`,
+            ResponseContentDisposition: `attachment; filename="${sanitizeAttachmentFilename(params.filename)}"`,
           }
         : {}),
     });
-
     return getSignedUrl(this.client, command, {
-      expiresIn: clampSignedUrlTtl(params.ttlSeconds),
+      expiresIn: clampTtl(params.expiresInSeconds),
     });
   }
 
-  async headObject(key: string): Promise<ObjectMetadata | null> {
+  async headObject(key: string): Promise<ObjectMetadata> {
     try {
-      const result = await this.client.send(
+      const response = await this.client.send(
         new HeadObjectCommand({
           Bucket: this.bucket,
           Key: key,
@@ -246,24 +213,11 @@ export class S3ObjectStorageAdapter implements ObjectStorageAdapter {
       );
       return {
         exists: true,
-        contentLength:
-          typeof result.ContentLength === "number"
-            ? result.ContentLength
-            : undefined,
-        contentType: result.ContentType,
+        contentLength: response.ContentLength,
+        contentType: response.ContentType,
       };
-    } catch (error) {
-      const errObj = error as {
-        name?: string;
-        $metadata?: { httpStatusCode?: number };
-      };
-      if (
-        errObj?.name === "NotFound" ||
-        errObj?.$metadata?.httpStatusCode === 404
-      ) {
-        return null;
-      }
-      throw error;
+    } catch {
+      return { exists: false };
     }
   }
 
@@ -278,233 +232,157 @@ export class S3ObjectStorageAdapter implements ObjectStorageAdapter {
 }
 
 /**
- * Fallback private bucket adapter backed by Supabase Storage.
+ * Deterministic in-memory storage adapter used in automated Vitest suites.
  */
-export class SupabaseObjectStorageAdapter implements ObjectStorageAdapter {
-  constructor(
-    private readonly client: SupabaseClient,
-    private readonly bucket: string,
-  ) {}
+export class InMemoryStorageAdapter implements ObjectStorageAdapter {
+  private readonly objects = new Map<
+    string,
+    { contentLength: number; contentType: string }
+  >();
 
-  async createSignedUploadUrl(params: SignedUploadParams): Promise<string> {
-    const { data, error } = await this.client.storage
-      .from(this.bucket)
-      .createSignedUploadUrl(params.key, { upsert: true });
-
-    if (error || !data?.signedUrl) {
-      throw new AppApiError(
-        "STORAGE_SIGN_ERROR",
-        error?.message ?? "Gagal membuat URL upload bertanda tangan.",
-        502,
-      );
-    }
-    return data.signedUrl;
+  seedObject(key: string, contentLength: number, contentType: string): void {
+    this.objects.set(key, { contentLength, contentType });
   }
 
-  async createSignedDownloadUrl(params: SignedDownloadParams): Promise<string> {
-    const safeFilename = params.downloadFilename
-      ? sanitizeDownloadFilename(params.downloadFilename)
-      : undefined;
-
-    const { data, error } = await this.client.storage
-      .from(this.bucket)
-      .createSignedUrl(params.key, clampSignedUrlTtl(params.ttlSeconds), {
-        download: safeFilename ?? false,
-      });
-
-    if (error || !data?.signedUrl) {
-      throw new AppApiError(
-        "STORAGE_SIGN_ERROR",
-        error?.message ?? "Gagal membuat URL unduhan bertanda tangan.",
-        502,
-      );
-    }
-    return data.signedUrl;
+  hasObject(key: string): boolean {
+    return this.objects.has(key);
   }
 
-  async headObject(key: string): Promise<ObjectMetadata | null> {
-    const { data, error } = await this.client.storage
-      .from(this.bucket)
-      .info(key);
+  async createSignedUploadUrl(params: {
+    key: string;
+    contentType: string;
+    expiresInSeconds?: number;
+  }): Promise<string> {
+    const ttl = clampTtl(params.expiresInSeconds);
+    return `https://storage.local/upload/${encodeURIComponent(params.key)}?ttl=${ttl}`;
+  }
 
-    if (error) {
-      return null;
-    }
-    if (!data) {
-      return null;
-    }
+  async createSignedDownloadUrl(params: {
+    key: string;
+    filename?: string;
+    expiresInSeconds?: number;
+  }): Promise<string> {
+    const ttl = clampTtl(params.expiresInSeconds);
+    const cd = params.filename
+      ? `&download=${encodeURIComponent(sanitizeAttachmentFilename(params.filename))}`
+      : "";
+    return `https://storage.local/download/${encodeURIComponent(params.key)}?ttl=${ttl}${cd}`;
+  }
 
-    const size =
-      typeof data.size === "number"
-        ? data.size
-        : typeof (data.metadata as { size?: unknown } | undefined)?.size ===
-            "number"
-          ? ((data.metadata as { size: number }).size as number)
-          : undefined;
-    const contentType =
-      typeof data.contentType === "string" ? data.contentType : undefined;
-
+  async headObject(key: string): Promise<ObjectMetadata> {
+    const entry = this.objects.get(key);
+    if (!entry) return { exists: false };
     return {
       exists: true,
-      contentLength: size,
-      contentType,
+      contentLength: entry.contentLength,
+      contentType: entry.contentType,
     };
   }
 
   async deleteObject(key: string): Promise<void> {
-    const { error } = await this.client.storage.from(this.bucket).remove([key]);
-    if (error) {
-      throw new AppApiError(
-        "STORAGE_DELETE_ERROR",
-        error.message || "Gagal menghapus objek dari storage.",
-        502,
-      );
-    }
+    this.objects.delete(key);
   }
 }
 
-export interface IssuedSignedUpload {
-  storageKey: string;
-  uploadUrl: string;
-  expiresInSeconds: number;
-}
-
-export interface IssuedSignedDownload {
-  url: string;
-  expiresInSeconds: number;
-}
-
 /**
- * Deep module enforcing user-scoped storage keys and issuing short-lived private signed URLs.
+ * Security-enforcing broker issuing strictly scoped user storage keys and short-lived signed URLs.
  */
 export class StorageBrokerService {
   constructor(private readonly adapter: ObjectStorageAdapter) {}
 
-  async issueSignedUploadUrl(params: {
-    userId: string;
+  async issueUploadUrl(params: {
     folder: StorageFolder;
-    extension: string;
-    contentType: string;
-    contentLength?: number;
-    objectId?: string;
-    ttlSeconds?: number;
-  }): Promise<IssuedSignedUpload> {
-    const expiresInSeconds = clampSignedUrlTtl(params.ttlSeconds);
-    const storageKey = buildUserStorageKey({
-      userId: params.userId,
-      folder: params.folder,
-      extension: params.extension,
-      objectId: params.objectId,
-    });
+    userId: string;
+    mimeType: string;
+    expiresInSeconds?: number;
+  }): Promise<{
+    storageKey: string;
+    uploadUrl: string;
+    expiresInSeconds: number;
+  }> {
+    const ext = mimeTypeToExtension(params.mimeType);
+    const storageKey = buildUserObjectKey(params.folder, params.userId, ext);
+    const expiresInSeconds = clampTtl(params.expiresInSeconds);
     const uploadUrl = await this.adapter.createSignedUploadUrl({
       key: storageKey,
-      contentType: params.contentType,
-      contentLength: params.contentLength,
-      ttlSeconds: expiresInSeconds,
-    });
-
-    return {
-      storageKey,
-      uploadUrl,
+      contentType: params.mimeType,
       expiresInSeconds,
-    };
+    });
+    return { storageKey, uploadUrl, expiresInSeconds };
   }
 
-  async issueSignedDownloadUrl(params: {
-    userId: string;
+  async issueDownloadUrl(params: {
     folder: StorageFolder;
+    userId: string;
     storageKey: string;
-    downloadFilename?: string;
-    ttlSeconds?: number;
-  }): Promise<IssuedSignedDownload> {
-    const verifiedKey = assertUserOwnedStorageKey(
-      params.userId,
-      params.folder,
-      params.storageKey,
-    );
-    const expiresInSeconds = clampSignedUrlTtl(params.ttlSeconds);
-    const url = await this.adapter.createSignedDownloadUrl({
-      key: verifiedKey,
-      ttlSeconds: expiresInSeconds,
-      downloadFilename: params.downloadFilename,
-    });
-
-    return {
-      url,
+    filename?: string;
+    expiresInSeconds?: number;
+  }): Promise<{ downloadUrl: string; expiresInSeconds: number }> {
+    assertUserOwnedStorageKey(params.storageKey, params.folder, params.userId);
+    const expiresInSeconds = clampTtl(params.expiresInSeconds);
+    const downloadUrl = await this.adapter.createSignedDownloadUrl({
+      key: params.storageKey,
+      filename: params.filename,
       expiresInSeconds,
-    };
+    });
+    return { downloadUrl, expiresInSeconds };
   }
 
-  async headOwnedObject(
-    userId: string,
-    folder: StorageFolder,
-    storageKey: string,
-  ): Promise<ObjectMetadata | null> {
-    const verifiedKey = assertUserOwnedStorageKey(userId, folder, storageKey);
-    return this.adapter.headObject(verifiedKey);
+  async verifyUserObjectExists(params: {
+    folder: StorageFolder;
+    userId: string;
+    storageKey: string;
+  }): Promise<ObjectMetadata> {
+    assertUserOwnedStorageKey(params.storageKey, params.folder, params.userId);
+    const metadata = await this.adapter.headObject(params.storageKey);
+    if (!metadata.exists) {
+      throw new ApiHttpError(
+        404,
+        "OBJECT_NOT_FOUND",
+        "File hasil unggahan tidak ditemukan di storage privat.",
+      );
+    }
+    return metadata;
   }
 
-  async deleteOwnedObject(
-    userId: string,
-    folder: StorageFolder,
-    storageKey: string,
-  ): Promise<void> {
-    const verifiedKey = assertUserOwnedStorageKey(userId, folder, storageKey);
-    await this.adapter.deleteObject(verifiedKey);
-  }
-
-  /**
-   * Privileged system-level object removal (used exclusively by cron retention cleanup).
-   */
-  async deleteSystemObject(storageKey: string): Promise<void> {
-    await this.adapter.deleteObject(storageKey);
+  async deleteUserObject(params: {
+    folder: StorageFolder;
+    userId: string;
+    storageKey: string;
+  }): Promise<void> {
+    assertUserOwnedStorageKey(params.storageKey, params.folder, params.userId);
+    await this.adapter.deleteObject(params.storageKey);
   }
 }
 
-export function isS3Configured(): boolean {
-  return Boolean(
-    process.env.S3_ENDPOINT?.trim() &&
-      process.env.S3_BUCKET?.trim() &&
-      process.env.S3_ACCESS_KEY_ID?.trim() &&
-      process.env.S3_SECRET_ACCESS_KEY?.trim(),
-  );
-}
+let cachedBroker: StorageBrokerService | null = null;
 
 /**
- * Instantiates StorageBrokerService from environment (`s3` or fallback `supabase`).
+ * Returns a memoized S3-compatible StorageBrokerService built from environment configuration.
  */
-export function createStorageBrokerFromEnv(
-  supabaseClientOverride?: SupabaseClient | null,
-): StorageBrokerService {
-  const driver = (process.env.STORAGE_DRIVER ?? "s3").trim().toLowerCase();
+export function getStorageBroker(): StorageBrokerService {
+  if (cachedBroker) return cachedBroker;
 
-  if (driver === "s3" && isS3Configured()) {
-    return new StorageBrokerService(
-      new S3ObjectStorageAdapter({
-        endpoint: process.env.S3_ENDPOINT!.trim(),
-        region: process.env.S3_REGION?.trim() || "auto",
-        bucket: process.env.S3_BUCKET!.trim(),
-        accessKeyId: process.env.S3_ACCESS_KEY_ID!.trim(),
-        secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!.trim(),
-      }),
+  const endpoint = process.env.S3_ENDPOINT;
+  const bucket = process.env.S3_BUCKET;
+  const accessKeyId = process.env.S3_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
+  const region = process.env.S3_REGION ?? "auto";
+
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
+    throw new Error(
+      "Konfigurasi object storage R2/B2 (S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY) belum diatur.",
     );
   }
 
-  const bucket =
-    process.env.SUPABASE_STORAGE_BUCKET?.trim() || "custom-watermark-private";
-  const client =
-    supabaseClientOverride ??
-    (isSupabaseConfigured() ? createSupabaseAdminClient() : null);
-
-  if (!client) {
-    throw new AppApiError(
-      "STORAGE_NOT_CONFIGURED",
-      "Layanan penyimpanan privat belum dikonfigurasi pada server.",
-      503,
-    );
-  }
-
-  return new StorageBrokerService(
-    new SupabaseObjectStorageAdapter(client, bucket),
+  cachedBroker = new StorageBrokerService(
+    new S3CompatibleStorageAdapter({
+      endpoint,
+      region,
+      bucket,
+      accessKeyId,
+      secretAccessKey,
+    }),
   );
+  return cachedBroker;
 }

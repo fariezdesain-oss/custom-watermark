@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
+import { HeroMotionGraphCard } from "./HeroMotionGraphCard";
 import { SakugaButton } from "@/components/sakuga/SakugaButton";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, RESULT_RETENTION_DAYS, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
@@ -182,83 +183,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
               </div>
             </div>
 
-            <CelMotionCard
-              variant="none"
-              immediate
-              hoverStyle="lift"
-              ariaLabel="Pratinjau antarmuka editor anime"
-              className="overflow-hidden rounded-2xl border-[3px] border-[#1D1A4A] bg-[#1D1A4A] text-[#FFF8F3] shadow-[7px_8px_0_#FF5FA8]"
-            >
-              <div className="flex items-center justify-between gap-3 border-b-2 border-[#35306E] bg-[#262259] px-4 py-3 text-xs">
-                <span className="cel-mono text-[#FDE68A]">
-                  ilustrasi-karakter.png (1920 x 1080)
-                </span>
-                <span className="cel-mono font-bold text-[#F9A8D4]">
-                  Mode Single · 100% Lokal
-                </span>
-              </div>
-
-              <div className="grid gap-4 p-4 sm:grid-cols-[1fr_188px]">
-                <div
-                  className="flex min-h-[228px] items-center justify-center rounded-xl border-2 border-[#49428A] p-4"
-                  style={{
-                    backgroundColor: "#242052",
-                    backgroundImage:
-                      "linear-gradient(45deg, #2F2A68 25%, transparent 25%), linear-gradient(-45deg, #2F2A68 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2F2A68 75%), linear-gradient(-45deg, transparent 75%, #2F2A68 75%)",
-                    backgroundSize: "20px 20px",
-                    backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
-                  }}
-                >
-                  <div
-                    className="flex h-44 w-[86%] items-end justify-end rounded-lg border-2 border-white p-4 shadow-[4px_4px_0_#121030]"
-                    style={{
-                      background:
-                        "linear-gradient(135deg, #8F8DF7 0%, #5A4FD8 48%, #FF5FA8 100%)",
-                    }}
-                  >
-                    <div
-                      className="rounded-lg border-2 border-dashed border-[#FEF08A] bg-[#1D1A4A]/85 px-3 py-1.5 text-xs font-extrabold tracking-wider text-white"
-                      style={{ fontFamily: "var(--vk-font-display)" }}
-                    >
-                      KIRA STUDIO
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-3 rounded-xl border-2 border-[#49428A] bg-[#262259] p-3 text-xs">
-                  <div className="flex items-center justify-between border-b border-[#49428A] pb-2">
-                    <span className="text-[#C9C3E6]">Mode</span>
-                    <strong className="cel-mono text-white">Single</strong>
-                  </div>
-                  <div className="flex items-center justify-between border-b border-[#49428A] pb-2">
-                    <span className="text-[#C9C3E6]">Posisi</span>
-                    <strong className="cel-mono text-white">Kanan Bawah</strong>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-[#F5F0FF]">
-                      <span>Ukuran</span>
-                      <span className="cel-mono">22%</span>
-                    </div>
-                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#3E3878]">
-                      <div className="h-full w-[22%] rounded-full bg-[#FF5FA8]" />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-[#F5F0FF]">
-                      <span>Opacity</span>
-                      <span className="cel-mono">78%</span>
-                    </div>
-                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#3E3878]">
-                      <div className="h-full w-[78%] rounded-full bg-[#FF5FA8]" />
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[#C9C3E6]">Format</span>
-                    <strong className="cel-mono text-white">PNG / MP4</strong>
-                  </div>
-                </div>
-              </div>
-            </CelMotionCard>
+            <HeroMotionGraphCard />
           </div>
         </section>
 

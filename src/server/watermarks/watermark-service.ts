@@ -19,7 +19,8 @@ import {
   type QuotaUsage,
 } from "@/server/quota/quota-service";
 import {
-  getStorageBroker,
+  getOptionalStorageBroker,
+  requireStorageBroker,
   type StorageBrokerService,
 } from "@/server/storage/storage-broker";
 
@@ -76,14 +77,14 @@ export interface WatermarkPresetItem {
 
 export interface WatermarkServiceDeps {
   db: Database;
-  broker: StorageBrokerService;
+  broker: StorageBrokerService | null;
   requireUser: (headers?: Headers) => Promise<AuthenticatedSession>;
 }
 
 function getDefaultDeps(): WatermarkServiceDeps {
   return {
     db: getDb(),
-    broker: getStorageBroker(),
+    broker: getOptionalStorageBroker(),
     requireUser: (hdrs) => requireAuthenticatedUser(hdrs),
   };
 }
@@ -100,13 +101,21 @@ function serializeQuota(usage: QuotaUsage) {
 async function serializeWatermarkRow(
   row: typeof watermarks.$inferSelect,
   userId: string,
-  broker: StorageBrokerService,
+  broker: StorageBrokerService | null,
 ): Promise<WatermarkPresetItem> {
-  const { downloadUrl } = await broker.issueDownloadUrl({
-    folder: "watermarks",
-    userId,
-    storageKey: row.storageKey,
-  });
+  let downloadUrl = "";
+  if (broker && row.storageKey) {
+    try {
+      const signed = await broker.issueDownloadUrl({
+        folder: "watermarks",
+        userId,
+        storageKey: row.storageKey,
+      });
+      downloadUrl = signed.downloadUrl;
+    } catch {
+      downloadUrl = "";
+    }
+  }
 
   return {
     id: row.id,
@@ -129,12 +138,13 @@ async function readJsonBody(request: Request): Promise<unknown> {
 
 export async function handleListWatermarks(
   request: Request,
-  deps: WatermarkServiceDeps = getDefaultDeps(),
+  deps?: WatermarkServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
 
-    const rows = await deps.db
+    const rows = await resolved.db
       .select()
       .from(watermarks)
       .where(eq(watermarks.userId, user.id))
@@ -142,9 +152,11 @@ export async function handleListWatermarks(
 
     const [items, usage] = await Promise.all([
       Promise.all(
-        rows.map((row) => serializeWatermarkRow(row, user.id, deps.broker)),
+        rows.map((row) =>
+          serializeWatermarkRow(row, user.id, resolved.broker),
+        ),
       ),
-      getUserQuotaUsage(user.id, deps.db),
+      getUserQuotaUsage(user.id, resolved.db),
     ]);
 
     return apiOk({ items, usage: serializeQuota(usage) }, 200);
@@ -155,16 +167,18 @@ export async function handleListWatermarks(
 
 export async function handlePresignWatermark(
   request: Request,
-  deps: WatermarkServiceDeps = getDefaultDeps(),
+  deps?: WatermarkServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const body = await readJsonBody(request);
     const parsed = presignWatermarkSchema.parse(body);
 
-    await assertPresetQuotaAvailable(user.id, parsed.file_size_bytes, deps.db);
+    await assertPresetQuotaAvailable(user.id, parsed.file_size_bytes, resolved.db);
 
-    const issued = await deps.broker.issueUploadUrl({
+    const broker = requireStorageBroker(resolved.broker);
+    const issued = await broker.issueUploadUrl({
       folder: "watermarks",
       userId: user.id,
       mimeType: parsed.mime_type,
@@ -191,28 +205,30 @@ export async function handlePresignWatermark(
 
 export async function handleConfirmWatermark(
   request: Request,
-  deps: WatermarkServiceDeps = getDefaultDeps(),
+  deps?: WatermarkServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const body = await readJsonBody(request);
     const parsed = confirmWatermarkSchema.parse(body);
 
-    await assertPresetQuotaAvailable(user.id, parsed.file_size_bytes, deps.db);
-    await deps.broker.verifyUserObjectExists({
+    await assertPresetQuotaAvailable(user.id, parsed.file_size_bytes, resolved.db);
+    const broker = requireStorageBroker(resolved.broker);
+    await broker.verifyUserObjectExists({
       folder: "watermarks",
       userId: user.id,
       storageKey: parsed.storage_key,
     });
 
     if (parsed.set_as_default) {
-      await deps.db
+      await resolved.db
         .update(watermarks)
         .set({ isDefault: false, updatedAt: new Date() })
         .where(eq(watermarks.userId, user.id));
     }
 
-    const [created] = await deps.db
+    const [created] = await resolved.db
       .insert(watermarks)
       .values({
         userId: user.id,
@@ -235,13 +251,13 @@ export async function handleConfirmWatermark(
     }
 
     if (parsed.set_as_default) {
-      await deps.db
+      await resolved.db
         .update(userSettings)
         .set({ defaultWatermarkId: created.id, updatedAt: new Date() })
         .where(eq(userSettings.userId, user.id));
     }
 
-    const item = await serializeWatermarkRow(created, user.id, deps.broker);
+    const item = await serializeWatermarkRow(created, user.id, broker);
     return apiOk({ item }, 201);
   } catch (error) {
     if (error instanceof SyntaxError) {
@@ -256,15 +272,16 @@ export async function handleConfirmWatermark(
 export async function handleUpdateWatermark(
   request: Request,
   watermarkId: string,
-  deps: WatermarkServiceDeps = getDefaultDeps(),
+  deps?: WatermarkServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const validId = uuidSchema.parse(watermarkId);
     const body = await readJsonBody(request);
     const parsed = updateWatermarkSchema.parse(body);
 
-    const [existing] = await deps.db
+    const [existing] = await resolved.db
       .select()
       .from(watermarks)
       .where(and(eq(watermarks.id, validId), eq(watermarks.userId, user.id)))
@@ -279,13 +296,13 @@ export async function handleUpdateWatermark(
     }
 
     if (parsed.is_default === true) {
-      await deps.db
+      await resolved.db
         .update(watermarks)
         .set({ isDefault: false, updatedAt: new Date() })
         .where(eq(watermarks.userId, user.id));
     }
 
-    const [updated] = await deps.db
+    const [updated] = await resolved.db
       .update(watermarks)
       .set({
         ...(parsed.name !== undefined ? { name: parsed.name } : {}),
@@ -306,18 +323,18 @@ export async function handleUpdateWatermark(
     }
 
     if (parsed.is_default === true) {
-      await deps.db
+      await resolved.db
         .update(userSettings)
         .set({ defaultWatermarkId: updated.id, updatedAt: new Date() })
         .where(eq(userSettings.userId, user.id));
     } else if (parsed.is_default === false && existing.isDefault) {
-      await deps.db
+      await resolved.db
         .update(userSettings)
         .set({ defaultWatermarkId: null, updatedAt: new Date() })
         .where(eq(userSettings.userId, user.id));
     }
 
-    const item = await serializeWatermarkRow(updated, user.id, deps.broker);
+    const item = await serializeWatermarkRow(updated, user.id, resolved.broker);
     return apiOk({ item }, 200);
   } catch (error) {
     if (error instanceof SyntaxError) {
@@ -332,13 +349,14 @@ export async function handleUpdateWatermark(
 export async function handleDeleteWatermark(
   request: Request,
   watermarkId: string,
-  deps: WatermarkServiceDeps = getDefaultDeps(),
+  deps?: WatermarkServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const validId = uuidSchema.parse(watermarkId);
 
-    const [deleted] = await deps.db
+    const [deleted] = await resolved.db
       .delete(watermarks)
       .where(and(eq(watermarks.id, validId), eq(watermarks.userId, user.id)))
       .returning();
@@ -351,15 +369,17 @@ export async function handleDeleteWatermark(
       );
     }
 
-    await deps.broker
-      .deleteUserObject({
-        folder: "watermarks",
-        userId: user.id,
-        storageKey: deleted.storageKey,
-      })
-      .catch(() => undefined);
+    if (resolved.broker) {
+      await resolved.broker
+        .deleteUserObject({
+          folder: "watermarks",
+          userId: user.id,
+          storageKey: deleted.storageKey,
+        })
+        .catch(() => undefined);
+    }
 
-    const usage = await getUserQuotaUsage(user.id, deps.db);
+    const usage = await getUserQuotaUsage(user.id, resolved.db);
     return apiOk(
       {
         deleted_id: deleted.id,

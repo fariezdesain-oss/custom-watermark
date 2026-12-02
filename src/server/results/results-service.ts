@@ -30,7 +30,8 @@ import {
 } from "@/server/quota/quota-service";
 import {
   assertUserOwnedStorageKey,
-  getStorageBroker,
+  getOptionalStorageBroker,
+  requireStorageBroker,
   type StorageBrokerService,
 } from "@/server/storage/storage-broker";
 
@@ -111,7 +112,7 @@ export interface ResultHistoryItem {
 
 export interface ResultServiceDeps {
   db: Database;
-  broker: StorageBrokerService;
+  broker: StorageBrokerService | null;
   requireUser: (headers?: Headers) => Promise<AuthenticatedSession>;
   now: () => Date;
   cronSecret?: string;
@@ -120,7 +121,7 @@ export interface ResultServiceDeps {
 function getDefaultDeps(): ResultServiceDeps {
   return {
     db: getDb(),
-    broker: getStorageBroker(),
+    broker: getOptionalStorageBroker(),
     requireUser: (hdrs) => requireAuthenticatedUser(hdrs),
     now: () => new Date(),
     cronSecret: process.env.CRON_SECRET,
@@ -158,11 +159,11 @@ function sanitizeDownloadFilename(
 async function serializeResultRow(
   row: typeof results.$inferSelect,
   userId: string,
-  broker: StorageBrokerService,
+  broker: StorageBrokerService | null,
   nowDate: Date,
 ): Promise<ResultHistoryItem> {
   let thumbnailUrl = "";
-  if (row.thumbnailStorageKey && row.thumbnailSizeBytes > 0) {
+  if (broker && row.thumbnailStorageKey && row.thumbnailSizeBytes > 0) {
     try {
       const signed = await broker.issueDownloadUrl({
         folder: "thumbnails",
@@ -226,10 +227,11 @@ function verifyBearerToken(
  */
 export async function handleListResults(
   request: Request,
-  deps: ResultServiceDeps = getDefaultDeps(),
+  deps?: ResultServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const url = new URL(request.url);
     const parsedQuery = listResultsQuerySchema.parse({
       media_type: url.searchParams.get("media_type") ?? undefined,
@@ -238,7 +240,7 @@ export async function handleListResults(
       offset: url.searchParams.get("offset") ?? undefined,
     });
 
-    const nowDate = deps.now();
+    const nowDate = resolved.now();
     const conditions = [
       eq(results.userId, user.id),
       eq(results.status, "ready"),
@@ -256,23 +258,23 @@ export async function handleListResults(
     }
 
     const [rows, totalRow, usage] = await Promise.all([
-      deps.db
+      resolved.db
         .select()
         .from(results)
         .where(and(...conditions))
         .orderBy(desc(results.createdAt))
         .limit(parsedQuery.limit)
         .offset(parsedQuery.offset),
-      deps.db
+      resolved.db
         .select({ count: sql<number>`count(*)::int` })
         .from(results)
         .where(and(...conditions)),
-      getUserQuotaUsage(user.id, deps.db),
+      getUserQuotaUsage(user.id, resolved.db),
     ]);
 
     const items = await Promise.all(
       rows.map((row) =>
-        serializeResultRow(row, user.id, deps.broker, nowDate),
+        serializeResultRow(row, user.id, resolved.broker, nowDate),
       ),
     );
 
@@ -294,10 +296,11 @@ export async function handleListResults(
  */
 export async function handlePresignResult(
   request: Request,
-  deps: ResultServiceDeps = getDefaultDeps(),
+  deps?: ResultServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const body = await readJsonBody(request);
     const parsed = presignResultSchema.parse(body);
 
@@ -305,12 +308,12 @@ export async function handlePresignResult(
       user.id,
       parsed.file_size_bytes,
       parsed.thumbnail_size_bytes,
-      deps.db,
+      resolved.db,
     );
 
     let verifiedWatermarkId: string | null = null;
     if (parsed.watermark_id) {
-      const [ownedPreset] = await deps.db
+      const [ownedPreset] = await resolved.db
         .select({ id: watermarks.id })
         .from(watermarks)
         .where(
@@ -331,13 +334,14 @@ export async function handlePresignResult(
       verifiedWatermarkId = ownedPreset.id;
     }
 
+    const broker = requireStorageBroker(resolved.broker);
     const [resultUpload, thumbUpload] = await Promise.all([
-      deps.broker.issueUploadUrl({
+      broker.issueUploadUrl({
         folder: "results",
         userId: user.id,
         mimeType: parsed.mime_type,
       }),
-      deps.broker.issueUploadUrl({
+      broker.issueUploadUrl({
         folder: "thumbnails",
         userId: user.id,
         mimeType: "image/webp",
@@ -347,13 +351,13 @@ export async function handlePresignResult(
     assertUserOwnedStorageKey(resultUpload.storageKey, "results", user.id);
     assertUserOwnedStorageKey(thumbUpload.storageKey, "thumbnails", user.id);
 
-    const nowDate = deps.now();
+    const nowDate = resolved.now();
     const expiresAt = new Date(
       nowDate.getTime() + RESULT_RETENTION_DAYS * DAY_MS,
     );
     const resultId = randomUUID();
 
-    await deps.db.insert(results).values({
+    await resolved.db.insert(results).values({
       id: resultId,
       userId: user.id,
       watermarkId: verifiedWatermarkId,
@@ -403,14 +407,15 @@ export async function handlePresignResult(
  */
 export async function handleConfirmResult(
   request: Request,
-  deps: ResultServiceDeps = getDefaultDeps(),
+  deps?: ResultServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const body = await readJsonBody(request);
     const parsed = confirmResultSchema.parse(body);
 
-    const [existing] = await deps.db
+    const [existing] = await resolved.db
       .select()
       .from(results)
       .where(
@@ -426,8 +431,9 @@ export async function handleConfirmResult(
       );
     }
 
+    const broker = requireStorageBroker(resolved.broker);
     assertUserOwnedStorageKey(existing.storageKey, "results", user.id);
-    const resultMeta = await deps.broker.verifyUserObjectExists({
+    const resultMeta = await broker.verifyUserObjectExists({
       folder: "results",
       userId: user.id,
       storageKey: existing.storageKey,
@@ -449,19 +455,19 @@ export async function handleConfirmResult(
         "thumbnails",
         user.id,
       );
-      await deps.broker.verifyUserObjectExists({
+      await broker.verifyUserObjectExists({
         folder: "thumbnails",
         userId: user.id,
         storageKey: existing.thumbnailStorageKey,
       });
     }
 
-    const nowDate = deps.now();
+    const nowDate = resolved.now();
     const expiresAt = new Date(
       nowDate.getTime() + RESULT_RETENTION_DAYS * DAY_MS,
     );
 
-    const [updated] = await deps.db
+    const [updated] = await resolved.db
       .update(results)
       .set({
         status: "ready",
@@ -474,8 +480,8 @@ export async function handleConfirmResult(
 
     const row = updated ?? { ...existing, status: "ready", expiresAt };
     const [item, usage] = await Promise.all([
-      serializeResultRow(row, user.id, deps.broker, nowDate),
-      getUserQuotaUsage(user.id, deps.db),
+      serializeResultRow(row, user.id, broker, nowDate),
+      getUserQuotaUsage(user.id, resolved.db),
     ]);
 
     return apiOk({ item, usage: serializeQuota(usage) }, 201);
@@ -495,14 +501,15 @@ export async function handleConfirmResult(
 export async function handleDownloadResult(
   request: Request,
   resultId: string,
-  deps: ResultServiceDeps = getDefaultDeps(),
+  deps?: ResultServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const id = uuidSchema.parse(resultId);
-    const nowDate = deps.now();
+    const nowDate = resolved.now();
 
-    const [row] = await deps.db
+    const [row] = await resolved.db
       .select()
       .from(results)
       .where(
@@ -535,7 +542,8 @@ export async function handleDownloadResult(
       row.outputFormat,
     );
 
-    const issued = await deps.broker.issueDownloadUrl({
+    const broker = requireStorageBroker(resolved.broker);
+    const issued = await broker.issueDownloadUrl({
       folder: "results",
       userId: user.id,
       storageKey: row.storageKey,
@@ -561,13 +569,14 @@ export async function handleDownloadResult(
 export async function handleDeleteResult(
   request: Request,
   resultId: string,
-  deps: ResultServiceDeps = getDefaultDeps(),
+  deps?: ResultServiceDeps,
 ): Promise<NextResponse> {
   try {
-    const { user } = await deps.requireUser(request.headers);
+    const resolved = deps ?? getDefaultDeps();
+    const { user } = await resolved.requireUser(request.headers);
     const id = uuidSchema.parse(resultId);
 
-    const [row] = await deps.db
+    const [row] = await resolved.db
       .select()
       .from(results)
       .where(and(eq(results.id, id), eq(results.userId, user.id)))
@@ -581,28 +590,30 @@ export async function handleDeleteResult(
       );
     }
 
-    await Promise.allSettled([
-      deps.broker.deleteUserObject({
-        folder: "results",
-        userId: user.id,
-        storageKey: row.storageKey,
-      }),
-      ...(row.thumbnailStorageKey
-        ? [
-            deps.broker.deleteUserObject({
-              folder: "thumbnails",
-              userId: user.id,
-              storageKey: row.thumbnailStorageKey,
-            }),
-          ]
-        : []),
-    ]);
+    if (resolved.broker) {
+      await Promise.allSettled([
+        resolved.broker.deleteUserObject({
+          folder: "results",
+          userId: user.id,
+          storageKey: row.storageKey,
+        }),
+        ...(row.thumbnailStorageKey
+          ? [
+              resolved.broker.deleteUserObject({
+                folder: "thumbnails",
+                userId: user.id,
+                storageKey: row.thumbnailStorageKey,
+              }),
+            ]
+          : []),
+      ]);
+    }
 
-    await deps.db
+    await resolved.db
       .delete(results)
       .where(and(eq(results.id, id), eq(results.userId, user.id)));
 
-    const usage = await getUserQuotaUsage(user.id, deps.db);
+    const usage = await getUserQuotaUsage(user.id, resolved.db);
     return apiOk({ deleted_id: id, usage: serializeQuota(usage) }, 200);
   } catch (error) {
     return handleRouteError(error);
@@ -614,12 +625,13 @@ export async function handleDeleteResult(
  */
 export async function handleCronCleanup(
   request: Request,
-  deps: ResultServiceDeps = getDefaultDeps(),
+  deps?: ResultServiceDeps,
 ): Promise<NextResponse> {
   try {
+    const resolved = deps ?? getDefaultDeps();
     const authorized = verifyBearerToken(
       request.headers.get("authorization"),
-      deps.cronSecret,
+      resolved.cronSecret,
     );
     if (!authorized) {
       throw new ApiHttpError(
@@ -629,10 +641,11 @@ export async function handleCronCleanup(
       );
     }
 
+    const broker = requireStorageBroker(resolved.broker);
     const result = await cleanupExpiredResults(
-      deps.now(),
-      deps.db,
-      deps.broker,
+      resolved.now(),
+      resolved.db,
+      broker,
     );
 
     return apiOk(

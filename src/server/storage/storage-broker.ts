@@ -358,6 +358,38 @@ export class StorageBrokerService {
 let cachedBroker: StorageBrokerService | null = null;
 
 /**
+ * Returns a memoized S3-compatible StorageBrokerService built from environment configuration,
+ * or null when S3 credentials are not configured yet.
+ */
+export function getOptionalStorageBroker(): StorageBrokerService | null {
+  if (
+    !process.env.S3_ENDPOINT ||
+    !process.env.S3_BUCKET ||
+    !process.env.S3_ACCESS_KEY_ID ||
+    !process.env.S3_SECRET_ACCESS_KEY
+  ) {
+    return null;
+  }
+  return getStorageBroker();
+}
+
+/**
+ * Ensures an active StorageBrokerService exists before presigning or downloading private files.
+ */
+export function requireStorageBroker(
+  broker: StorageBrokerService | null | undefined,
+): StorageBrokerService {
+  if (!broker) {
+    throw new ApiHttpError(
+      503,
+      "STORAGE_NOT_CONFIGURED",
+      "Penyimpanan objek privat (S3/R2) belum dikonfigurasi di environment server.",
+    );
+  }
+  return broker;
+}
+
+/**
  * Returns a memoized S3-compatible StorageBrokerService built from environment configuration.
  */
 export function getStorageBroker(): StorageBrokerService {

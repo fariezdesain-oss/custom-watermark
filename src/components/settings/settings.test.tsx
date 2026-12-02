@@ -113,8 +113,8 @@ describe("SettingsWorkspace (/settings) T-019", () => {
       '"default_scale_percent":35',
     );
 
-    // Switch theme to dark
-    fireEvent.click(screen.getByRole("button", { name: "Gelap" }));
+    // Switch theme to dark via Moon/Gelap control
+    fireEvent.click(screen.getByRole("button", { name: "Aktifkan mode gelap" }));
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe("dark");
     });

@@ -23,6 +23,7 @@ import {
   SakugaButton,
   type SakugaButtonHandle,
 } from "@/components/sakuga/SakugaButton";
+import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 import { RESULT_RETENTION_DAYS } from "@/core/constants";
 import {
   DEFAULT_CLIENT_SETTINGS,
@@ -623,35 +624,24 @@ export function SettingsWorkspace({
                   gelap di kanvas.
                 </p>
               </div>
-              <div
-                role="group"
-                aria-label="Pilih tema warna"
-                className="grid grid-cols-3 gap-2"
+              <SakugaThemeToggle
+                size="full"
+                themeOverride={theme}
+                onThemeSelected={(nextMode) => void handleSelectTheme(nextMode)}
+              />
+
+              <button
+                type="button"
+                aria-pressed={theme === "system"}
+                onClick={() => void handleSelectTheme("system")}
+                className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 px-3 text-xs font-extrabold transition-transform ${
+                  theme === "system"
+                    ? "border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-ink)]"
+                    : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+                }`}
               >
-                {(
-                  [
-                    { id: "light", label: "Terang" },
-                    { id: "dark", label: "Gelap" },
-                    { id: "system", label: "Ikuti Sistem" },
-                  ] as const
-                ).map((option) => {
-                  const active = theme === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => void handleSelectTheme(option.id)}
-                      className={`inline-flex min-h-11 items-center justify-center rounded-xl border-2 px-2 text-center text-xs font-extrabold transition-transform ${active
-                          ? "border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-ink)]"
-                          : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
-                        }`}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
+                Ikuti Sistem Otomatis
+              </button>
             </CelMotionCard>
 
             <CelMotionCard

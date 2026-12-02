@@ -6,16 +6,14 @@ import {
   BookmarkCheck,
   Check,
   MonitorSmartphone,
-  Moon,
   ShieldCheck,
   Sparkles,
-  Sun,
 } from "lucide-react";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { SakugaButton } from "@/components/sakuga/SakugaButton";
+import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, RESULT_RETENTION_DAYS, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
-import { useStudioTheme } from "@/lib/theme";
 
 export interface LandingViewProps {
   isAuthenticated: boolean;
@@ -67,7 +65,6 @@ const CAPABILITIES = [
  */
 export function LandingView({ isAuthenticated }: LandingViewProps) {
   const router = useRouter();
-  const { theme, toggleLightDark } = useStudioTheme();
 
   const maxUploadMb = Math.round(MAX_IMAGE_UPLOAD_BYTES / (1024 * 1024));
   const quotaMb = Math.round(USER_STORAGE_QUOTA_BYTES / (1024 * 1024));
@@ -114,24 +111,12 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={toggleLightDark}
-              aria-label="Ganti tema terang atau gelap"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-bold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-transform active:translate-y-0.5 sm:text-sm"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">Terang / Gelap</span>
-            </button>
+          <div className="flex items-center gap-2">
+            <SakugaThemeToggle size="compact" />
 
             <Link
               href={isAuthenticated ? "/editor" : "/login"}
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 text-sm font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_4px_0_var(--sk-soft)] transition-transform hover:-translate-y-0.5"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-sm font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_4px_0_var(--sk-soft)] transition-transform hover:-translate-y-0.5 sm:px-4"
             >
               {isAuthenticated ? "Buka Editor" : "Masuk"}
             </Link>

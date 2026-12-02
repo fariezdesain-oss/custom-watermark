@@ -13,6 +13,12 @@ export interface SakugaSliderElement extends HTMLElement {
   disabled: boolean;
 }
 
+export interface SakugaToggleElement extends HTMLElement {
+  checked: boolean;
+  disabled: boolean;
+  readonly value: string;
+}
+
 type CustomElementProps<T extends HTMLElement> = DetailedHTMLProps<
   HTMLAttributes<T>,
   T
@@ -36,6 +42,13 @@ declare module "react" {
         unit?: string;
         label?: string;
         name?: string;
+        disabled?: boolean;
+      };
+      "sakuga-toggle": CustomElementProps<SakugaToggleElement> & {
+        label?: string;
+        name?: string;
+        value?: string;
+        checked?: boolean;
         disabled?: boolean;
       };
     }

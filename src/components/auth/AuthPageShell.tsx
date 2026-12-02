@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Moon, Sparkles, Star, Sun } from "lucide-react";
+import { Check, Sparkles, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
-import { useStudioTheme } from "@/lib/theme";
+import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 
 export interface AuthPageShellProps {
   children: ReactNode;
@@ -27,19 +27,17 @@ export function AuthPageShell({
   asideCtaLabel,
   asideBody,
 }: AuthPageShellProps) {
-  const { theme, toggleLightDark } = useStudioTheme();
-
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)]/95 shadow-[0_4px_0_rgba(184,179,255,0.45)] backdrop-blur-sm">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 py-2 sm:px-6">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:gap-4 sm:px-6">
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-2.5 text-base font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline sm:gap-2.5 sm:text-base"
           >
             <span
               aria-hidden="true"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
             >
               <Sparkles className="h-4 w-4" strokeWidth={2.3} />
             </span>
@@ -51,24 +49,12 @@ export function AuthPageShell({
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:px-3.5 sm:text-sm"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:px-3.5 sm:text-sm"
             >
               <span className="sm:hidden">Beranda</span>
               <span className="hidden sm:inline">Kembali ke Beranda</span>
             </Link>
-            <button
-              type="button"
-              onClick={toggleLightDark}
-              aria-label="Ganti tema terang atau gelap"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-bold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">Tema</span>
-            </button>
+            <SakugaThemeToggle size="compact" />
           </div>
         </div>
       </header>

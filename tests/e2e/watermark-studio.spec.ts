@@ -100,13 +100,18 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     }
   });
 
-  test("Tema Terang/Gelap tersinkronisasi di localStorage tanpa flicker saat reload", async ({
+  test("Sakuga Toggle tema + ikon matahari/bulan tersinkronisasi di localStorage tanpa flicker saat reload", async ({
     page,
   }) => {
     await page.goto("/");
+    await page.waitForFunction(() =>
+      Boolean(window.customElements.get("sakuga-toggle")),
+    );
 
-    const toggleBtn = page.getByRole("button", { name: /Ganti tema/i }).first();
-    await toggleBtn.click();
+    const toggleSwitch = page
+      .getByRole("switch", { name: /Ganti tema/i })
+      .first();
+    await toggleSwitch.click();
 
     await page.waitForFunction(
       () => window.localStorage.getItem("wm-studio-theme") !== null,
@@ -121,6 +126,20 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
       () => document.documentElement.dataset.theme,
     );
     expect(afterReload).toBe(savedTheme);
+
+    // Keyboard flip on <sakuga-toggle> using Space
+    await page.waitForFunction(() =>
+      Boolean(window.customElements.get("sakuga-toggle")),
+    );
+    const reloadedSwitch = page
+      .getByRole("switch", { name: /Ganti tema/i })
+      .first();
+    await reloadedSwitch.focus();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(
+      (prev) => window.localStorage.getItem("wm-studio-theme") !== prev,
+      savedTheme,
+    );
   });
 
   test("Audit responsif 390px & 1440px bebas horizontal scroll dengan target sentuh >= 44px", async ({
@@ -202,6 +221,7 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
       "/sw.js",
       "/button.js",
       "/slider.js",
+      "/toggle.js",
       "/vendor/ffmpeg/ffmpeg.js",
       "/vendor/ffmpeg/ffmpeg-core.js",
     ]) {
@@ -219,7 +239,8 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     await page.waitForFunction(
       () =>
         Boolean(window.customElements.get("sakuga-button")) &&
-        Boolean(window.customElements.get("sakuga-slider")),
+        Boolean(window.customElements.get("sakuga-slider")) &&
+        Boolean(window.customElements.get("sakuga-toggle")),
     );
 
     // Mount a live form harness styled with real page CSS + verbatim button.js & slider.js
@@ -257,7 +278,13 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
       btn.setAttribute("type", "submit");
       btn.textContent = "Terapkan";
 
+      const tog = document.createElement("sakuga-toggle");
+      tog.setAttribute("id", "audit-toggle");
+      tog.setAttribute("name", "autoSave");
+      tog.setAttribute("label", "Auto Save");
+
       form.appendChild(slider);
+      form.appendChild(tog);
       form.appendChild(btn);
       document.body.prepend(form);
 
@@ -307,7 +334,24 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     expect(afterDrag.changes).toBeGreaterThan(0);
     expect(afterDrag.fxCanvasExists).toBe(true);
 
-    // 2. Keyboard navigation (focus + ArrowLeft steps backward)
+    // 2. Toggle switch click & FormData participation
+    await page.locator("#audit-toggle").click();
+    const toggleCheck = await page.evaluate(() => {
+      const form = document.getElementById(
+        "sakuga-audit-form",
+      ) as HTMLFormElement;
+      const tog = document.getElementById("audit-toggle") as unknown as {
+        checked: boolean;
+      };
+      return {
+        checked: tog.checked,
+        formVal: new FormData(form).get("autoSave"),
+      };
+    });
+    expect(toggleCheck.checked).toBe(true);
+    expect(toggleCheck.formVal).toBe("on");
+
+    // 3. Keyboard navigation (focus + ArrowLeft steps backward)
     const sliderLoc = page.locator("#audit-slider");
     await sliderLoc.focus();
     await page.keyboard.press("ArrowLeft");

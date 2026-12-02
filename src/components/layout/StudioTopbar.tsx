@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Moon, Sparkles, Sun, X } from "lucide-react";
+import { Menu, Sparkles, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 
 export interface NavItem {
   href: string;
@@ -68,11 +69,10 @@ export function StudioTopbar({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 py-1.5 text-sm font-bold no-underline transition-colors ${
-                  active
+                className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 py-1.5 text-sm font-bold no-underline transition-colors ${active
                     ? "border-[var(--vk-color-border)] bg-[var(--vk-color-accent)] text-[var(--vk-color-primary-contrast)] shadow-[2px_3px_0_var(--sk-soft)]"
                     : "border-transparent text-[var(--vk-color-muted)] hover:border-[var(--vk-color-border)] hover:bg-[var(--vk-color-surface-alt)] hover:text-[var(--vk-color-text)]"
-                }`}
+                  }`}
               >
                 {item.label}
               </Link>
@@ -82,18 +82,13 @@ export function StudioTopbar({
 
         <div className="flex items-center gap-2">
           {onToggleTheme ? (
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label="Ganti tema tampilan"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)] transition-transform active:translate-y-0.5"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
+            <SakugaThemeToggle
+              size="compact"
+              themeOverride={theme}
+              onThemeSelected={() => {
+                onToggleTheme();
+              }}
+            />
           ) : null}
 
           <div className="hidden sm:flex sm:items-center sm:gap-2">
@@ -129,11 +124,10 @@ export function StudioTopbar({
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileOpen(false)}
-                  className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 py-2 text-sm font-bold no-underline ${
-                    active
+                  className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 py-2 text-sm font-bold no-underline ${active
                       ? "border-[var(--vk-color-border)] bg-[var(--vk-color-accent)] text-[var(--vk-color-primary-contrast)]"
                       : "border-transparent bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </Link>

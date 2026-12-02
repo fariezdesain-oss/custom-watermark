@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "public/vendor/ffmpeg/**",
     "public/button.js",
     "public/slider.js",
+    "public/toggle.js",
     "playwright-report/**",
     "test-results/**",
   ]),

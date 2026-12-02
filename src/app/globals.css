@@ -223,6 +223,13 @@ sakuga-slider {
   --sk-slider-width: 100%;
 }
 
+sakuga-toggle.sakuga-toggle-compact {
+  display: inline-block;
+  margin: 0;
+  transform: scale(0.68);
+  transform-origin: center;
+}
+
 a[href],
 button:not(:disabled),
 select:not(:disabled),

@@ -5,6 +5,7 @@ const VALID_CACHES = new Set([APP_SHELL_CACHE, FFMPEG_VENDOR_CACHE]);
 const PRECACHE_URLS = [
   "/button.js",
   "/slider.js",
+  "/toggle.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
@@ -23,7 +24,8 @@ function isCacheFirstStaticPath(pathname, url) {
     pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/icons/") ||
     pathname === "/button.js" ||
-    pathname === "/slider.js"
+    pathname === "/slider.js" ||
+    pathname === "/toggle.js"
   );
 }
 

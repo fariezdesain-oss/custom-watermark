@@ -64,6 +64,9 @@ export function useStudioTheme(initialTheme?: AppTheme) {
 
   return {
     theme: ctx ? ctx.theme : fallbackTheme,
+    resolvedTheme: ctx
+      ? ctx.resolvedTheme
+      : resolveEffectiveTheme(fallbackTheme),
     setTheme: setLocalTheme,
     toggleLightDark,
   };

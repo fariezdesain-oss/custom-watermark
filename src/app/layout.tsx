@@ -74,6 +74,7 @@ export default function RootLayout({
         {/* Plain script tags (non-module) as required by Sakuga VFX */}
         <script src="/button.js" defer />
         <script src="/slider.js" defer />
+        <script src="/toggle.js" defer />
       </body>
     </html>
   );

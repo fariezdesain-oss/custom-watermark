@@ -5,17 +5,20 @@ import { describe, expect, it } from "vitest";
 const rootDir = process.cwd();
 
 describe("Anime Cel-Shaded & Sakuga VFX foundation (T-002)", () => {
-  it("keeps verbatim Sakuga button.js and slider.js in public/", () => {
+  it("keeps verbatim Sakuga button.js, slider.js, and toggle.js in public/", () => {
     const buttonJs = readFileSync(path.join(rootDir, "public", "button.js"), "utf8");
     const sliderJs = readFileSync(path.join(rootDir, "public", "slider.js"), "utf8");
+    const toggleJs = readFileSync(path.join(rootDir, "public", "toggle.js"), "utf8");
 
     expect(buttonJs).toContain("fx.define('sakuga-button', SakugaButton)");
     expect(buttonJs).toContain("SakugaButton");
     expect(sliderJs).toContain("fx.define('sakuga-slider', SakugaSlider)");
     expect(sliderJs).toContain("SakugaSlider");
+    expect(toggleJs).toContain("fx.define('sakuga-toggle', SakugaToggle)");
+    expect(toggleJs).toContain("SakugaToggle");
   });
 
-  it("loads /button.js and /slider.js in layout.tsx via plain defer scripts", () => {
+  it("loads /button.js, /slider.js, and /toggle.js in layout.tsx via plain defer scripts", () => {
     const layoutSource = readFileSync(
       path.join(rootDir, "src", "app", "layout.tsx"),
       "utf8",
@@ -23,6 +26,7 @@ describe("Anime Cel-Shaded & Sakuga VFX foundation (T-002)", () => {
 
     expect(layoutSource).toContain('<script src="/button.js" defer />');
     expect(layoutSource).toContain('<script src="/slider.js" defer />');
+    expect(layoutSource).toContain('<script src="/toggle.js" defer />');
     expect(layoutSource).not.toContain('type="module"');
   });
 

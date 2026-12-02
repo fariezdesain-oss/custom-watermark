@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import {
+  THEME_INIT_SCRIPT,
+  ThemeProvider,
+} from "@/components/theme/ThemeProvider";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -43,8 +47,14 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script
+          id="wm-theme-init"
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
+      </head>
       <body className="anime-halftone-bg min-h-screen antialiased">
-        {children}
+        <ThemeProvider>{children}</ThemeProvider>
         {/* Plain script tags (non-module) as required by Sakuga VFX */}
         <script src="/button.js" defer />
         <script src="/slider.js" defer />

@@ -119,11 +119,10 @@ export function EditorPresetSection({
                 key={preset.id}
                 type="button"
                 onClick={() => void onApplyPreset(preset)}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${
-                  isActive
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${isActive
                     ? "bg-[#FFE4F1] text-[#1D1A4A] shadow-[3px_3px_0_#FF5FA8]"
                     : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_2px_0_var(--sk-soft)]"
-                }`}
+                  }`}
               >
                 {isActive ? (
                   <Check className="h-3.5 w-3.5 text-[#FF5FA8]" aria-hidden="true" />

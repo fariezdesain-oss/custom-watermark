@@ -45,8 +45,8 @@
   --sk-tick: var(--sk-ink);
   --sk-fill: var(--sk-acc);
   --sk-on-pri: #1D1A4A;
-  --sk-sun-color: #FF5FA8;
-  --sk-moon-color: #524B69;
+  --sk-knob-sun-opacity: 1;
+  --sk-knob-moon-opacity: 0;
 }
 
 :root[data-theme="dark"] {
@@ -80,8 +80,8 @@
   --sk-tick: #FFF8F3;
   --sk-fill: #FF5FA8;
   --sk-on-pri: #1D1A4A;
-  --sk-sun-color: #C9C3E6;
-  --sk-moon-color: #8F8DF7;
+  --sk-knob-sun-opacity: 0;
+  --sk-knob-moon-opacity: 1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -102,8 +102,8 @@
     --sk-btn-line: #8F8DF7;
     --sk-alt-line: #8F8DF7;
     --sk-tick: #FFF8F3;
-    --sk-sun-color: #C9C3E6;
-    --sk-moon-color: #8F8DF7;
+    --sk-knob-sun-opacity: 0;
+    --sk-knob-moon-opacity: 1;
   }
 }
 
@@ -229,11 +229,46 @@ sakuga-slider {
   --sk-slider-width: 100%;
 }
 
-sakuga-toggle.sakuga-toggle-compact {
+.sakuga-toggle-stage {
+  position: relative;
   display: inline-block;
-  margin: 0;
+  width: 108px;
+  height: 54px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.sakuga-toggle-stage-compact {
   transform: scale(0.68);
   transform-origin: center;
+}
+
+sakuga-toggle.sakuga-toggle-bare {
+  display: block;
+  margin: 0;
+}
+
+.sakuga-knob-icon {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #1D1A4A;
+  transition: opacity 0.16s ease;
+}
+
+.sakuga-knob-icon-sun {
+  left: 27px;
+  top: 26.5px;
+  opacity: var(--sk-knob-sun-opacity, 1);
+}
+
+.sakuga-knob-icon-moon {
+  left: 82.5px;
+  top: 26.5px;
+  opacity: var(--sk-knob-moon-opacity, 0);
 }
 
 a[href],

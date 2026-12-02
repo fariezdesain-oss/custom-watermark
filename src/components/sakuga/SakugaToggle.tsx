@@ -12,6 +12,7 @@ export interface SakugaToggleProps {
   value?: string;
   disabled?: boolean;
   compact?: boolean;
+  bare?: boolean;
   onChange: (checked: boolean) => void;
 }
 
@@ -25,6 +26,7 @@ export function SakugaToggle({
   value,
   disabled = false,
   compact = false,
+  bare = false,
   onChange,
 }: SakugaToggleProps) {
   const toggleRef = useRef<SakugaToggleElement | null>(null);
@@ -64,7 +66,7 @@ export function SakugaToggle({
       name={name}
       value={value}
       disabled={disabled || undefined}
-      className={compact ? "sakuga-toggle-compact" : undefined}
+      className={bare || compact ? "sakuga-toggle-bare" : undefined}
       suppressHydrationWarning
     />
   );
@@ -77,7 +79,7 @@ export interface SakugaThemeToggleProps {
 }
 
 /**
- * Sakuga VFX theme switch flanked by Sun (light) and Moon (dark) indicators.
+ * Bare Sakuga VFX pill switch with Sun (light) and Moon (dark) centered inside its knob.
  */
 export function SakugaThemeToggle({
   size = "compact",
@@ -107,72 +109,72 @@ export function SakugaThemeToggle({
     setTheme(nextMode);
   };
 
+  const pillWithKnobIcons = (compact: boolean) => (
+    <div
+      className={`sakuga-toggle-stage ${
+        compact ? "sakuga-toggle-stage-compact" : ""
+      }`}
+    >
+      <SakugaToggle
+        checked={effectiveIsDark}
+        label="Ganti tema gelap atau terang"
+        name="themeDark"
+        compact={compact}
+        bare
+        onChange={(nextChecked) => applyMode(nextChecked ? "dark" : "light")}
+      />
+      <span className="sakuga-knob-icon sakuga-knob-icon-sun" aria-hidden="true">
+        <Sun className="h-[22px] w-[22px] stroke-[2.3]" />
+      </span>
+      <span className="sakuga-knob-icon sakuga-knob-icon-moon" aria-hidden="true">
+        <Moon className="h-[20px] w-[20px] stroke-[2.3]" />
+      </span>
+    </div>
+  );
+
   if (size === "full") {
     return (
       <div
         role="group"
         aria-label="Saklar tema terang dan gelap"
-        className="flex items-center justify-center gap-3 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 py-2"
+        className="flex flex-wrap items-center justify-center gap-3 py-1"
       >
         <button
           type="button"
           onClick={() => applyMode("light")}
           aria-label="Aktifkan mode terang"
           aria-pressed={!effectiveIsDark}
-          className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold transition-colors ${
+          className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3.5 text-xs font-extrabold transition-colors ${
             !effectiveIsDark
               ? "border-[var(--vk-color-border)] bg-[#FFE4F1] text-[#1D1A4A] shadow-[2px_3px_0_var(--sk-acc)]"
               : "border-transparent text-[var(--vk-color-muted)]"
           }`}
         >
-          <Sun className="h-4 w-4" aria-hidden="true" />
-          <span>Terang</span>
+          Terang
         </button>
 
-        <SakugaToggle
-          checked={effectiveIsDark}
-          label="Ganti tema gelap atau terang"
-          name="themeDark"
-          onChange={(nextChecked) => applyMode(nextChecked ? "dark" : "light")}
-        />
+        {pillWithKnobIcons(false)}
 
         <button
           type="button"
           onClick={() => applyMode("dark")}
           aria-label="Aktifkan mode gelap"
           aria-pressed={effectiveIsDark}
-          className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold transition-colors ${
+          className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3.5 text-xs font-extrabold transition-colors ${
             effectiveIsDark
               ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_3px_0_var(--sk-pri)]"
               : "border-transparent text-[var(--vk-color-muted)]"
           }`}
         >
-          <Moon className="h-4 w-4" aria-hidden="true" />
-          <span>Gelap</span>
+          Gelap
         </button>
       </div>
     );
   }
 
   return (
-    <div className="inline-flex min-h-11 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-2 shadow-[2px_3px_0_var(--sk-soft)]">
-      <Sun
-        className="h-4 w-4 shrink-0 text-[var(--sk-sun-color)] transition-colors"
-        aria-hidden="true"
-      />
-      <div className="inline-flex h-11 w-[74px] items-center justify-center overflow-visible">
-        <SakugaToggle
-          checked={effectiveIsDark}
-          label="Ganti tema gelap atau terang"
-          name="themeDark"
-          compact
-          onChange={(nextChecked) => applyMode(nextChecked ? "dark" : "light")}
-        />
-      </div>
-      <Moon
-        className="h-4 w-4 shrink-0 text-[var(--sk-moon-color)] transition-colors"
-        aria-hidden="true"
-      />
+    <div className="inline-flex h-11 w-[76px] shrink-0 items-center justify-center overflow-visible">
+      {pillWithKnobIcons(true)}
     </div>
   );
 }

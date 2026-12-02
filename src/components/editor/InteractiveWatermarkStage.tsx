@@ -252,12 +252,12 @@ export function InteractiveWatermarkStage({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onZoomChange(Math.max(50, zoomPercent - 15))}
             aria-label="Perkecil pratinjau"
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
           >
             <ZoomOut className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -268,14 +268,14 @@ export function InteractiveWatermarkStage({
             type="button"
             onClick={() => onZoomChange(Math.min(180, zoomPercent + 15))}
             aria-label="Perbesar pratinjau"
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
           >
             <ZoomIn className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={resetPosition}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)]"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Reset Posisi</span>

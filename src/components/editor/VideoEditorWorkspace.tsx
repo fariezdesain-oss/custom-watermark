@@ -462,7 +462,7 @@ export function VideoEditorWorkspace({
 
           <Link
             href="/editor"
-            className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+            className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
           >
             Kembali ke Editor Gambar
           </Link>
@@ -543,7 +543,7 @@ export function VideoEditorWorkspace({
                   type="button"
                   disabled={!isRendering}
                   onClick={handleCancelRender}
-                  className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-extrabold text-[var(--vk-color-danger)] disabled:opacity-45"
+                  className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-extrabold text-[var(--vk-color-danger)] disabled:opacity-45"
                 >
                   Batalkan Proses
                 </button>
@@ -553,7 +553,7 @@ export function VideoEditorWorkspace({
                     type="button"
                     disabled={!renderedVideoBlob}
                     onClick={handleDownloadMp4}
-                    className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-4 text-xs font-extrabold text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-45"
+                    className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-4 text-xs font-extrabold text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-45"
                   >
                     Download MP4
                   </button>
@@ -567,7 +567,7 @@ export function VideoEditorWorkspace({
                   </SakugaButton>
                   <Link
                     href="/history"
-                    className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline"
+                    className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline"
                   >
                     Lihat Riwayat
                   </Link>

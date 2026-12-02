@@ -81,7 +81,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 py-2 sm:px-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 text-base font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline"
+            className="inline-flex min-h-11 items-center gap-2.5 text-base font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline"
           >
             <span
               aria-hidden="true"
@@ -100,13 +100,13 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
           >
             <a
               href="#alur-kerja"
-              className="inline-flex min-h-10 items-center rounded-xl border-2 border-transparent px-3 py-1.5 text-sm font-semibold text-[var(--vk-color-muted)] no-underline transition-colors hover:border-[var(--vk-color-border)] hover:bg-[var(--vk-color-surface-alt)] hover:text-[var(--vk-color-text)]"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-transparent px-3 py-1.5 text-sm font-semibold text-[var(--vk-color-muted)] no-underline transition-colors hover:border-[var(--vk-color-border)] hover:bg-[var(--vk-color-surface-alt)] hover:text-[var(--vk-color-text)]"
             >
               Cara Kerja
             </a>
             <a
               href="#spesifikasi"
-              className="inline-flex min-h-10 items-center rounded-xl border-2 border-transparent px-3 py-1.5 text-sm font-semibold text-[var(--vk-color-muted)] no-underline transition-colors hover:border-[var(--vk-color-border)] hover:bg-[var(--vk-color-surface-alt)] hover:text-[var(--vk-color-text)]"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-transparent px-3 py-1.5 text-sm font-semibold text-[var(--vk-color-muted)] no-underline transition-colors hover:border-[var(--vk-color-border)] hover:bg-[var(--vk-color-surface-alt)] hover:text-[var(--vk-color-text)]"
             >
               Kemampuan
             </a>
@@ -172,11 +172,11 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                 </SakugaButton>
               </div>
 
-              <div className="mt-4 text-sm text-[var(--vk-color-muted)]">
-                Belum punya akun?{" "}
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-[var(--vk-color-muted)]">
+                <span>Belum punya akun?</span>
                 <Link
                   href="/register"
-                  className="font-bold text-[var(--vk-color-text)] underline decoration-[var(--sk-acc)] decoration-2 underline-offset-4"
+                  className="inline-flex min-h-11 items-center font-bold text-[var(--vk-color-text)] underline decoration-[var(--sk-acc)] decoration-2 underline-offset-4"
                 >
                   Daftar gratis di sini
                 </Link>
@@ -397,13 +397,13 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
           <div className="flex items-center gap-4">
             <Link
               href="/login"
-              className="font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
+              className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
             >
               Masuk
             </Link>
             <Link
               href="/register"
-              className="font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
+              className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
             >
               Daftar
             </Link>

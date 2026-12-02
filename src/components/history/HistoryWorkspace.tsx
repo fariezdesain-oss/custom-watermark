@@ -446,7 +446,7 @@ export function HistoryWorkspace() {
                     <div className="grid grid-cols-2 gap-2">
                       <Link
                         href={buildReuseHref(item)}
-                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] no-underline"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] no-underline"
                       >
                         <SlidersHorizontal
                           className="h-3.5 w-3.5"
@@ -457,7 +457,7 @@ export function HistoryWorkspace() {
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(item)}
-                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-danger)]"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-danger)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Hapus</span>
@@ -494,7 +494,7 @@ export function HistoryWorkspace() {
               type="button"
               disabled={deleteBusy}
               onClick={() => setDeleteTarget(null)}
-              className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
             >
               Batal
             </button>
@@ -502,7 +502,7 @@ export function HistoryWorkspace() {
               type="button"
               disabled={deleteBusy}
               onClick={() => void handleConfirmDelete()}
-              className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger)] px-4 text-xs font-extrabold text-white"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger)] px-4 text-xs font-extrabold text-white"
             >
               {deleteBusy ? "Menghapus..." : "Hapus Permanen"}
             </button>

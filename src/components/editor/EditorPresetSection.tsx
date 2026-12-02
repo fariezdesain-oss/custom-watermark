@@ -144,7 +144,7 @@ export function EditorPresetSection({
           type="button"
           disabled={saving}
           onClick={() => void handleSaveCurrentAsPreset()}
-          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] disabled:opacity-50"
         >
           <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{saving ? "Menyimpan Preset..." : "Simpan sebagai Preset"}</span>

@@ -33,7 +33,7 @@ export function AuthPageShell({
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 py-2 sm:px-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 text-base font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline"
+            className="inline-flex min-h-11 items-center gap-2.5 text-base font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline"
           >
             <span
               aria-hidden="true"
@@ -46,12 +46,13 @@ export function AuthPageShell({
             </span>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:text-sm"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:px-3.5 sm:text-sm"
             >
-              Kembali ke Beranda
+              <span className="sm:hidden">Beranda</span>
+              <span className="hidden sm:inline">Kembali ke Beranda</span>
             </Link>
             <button
               type="button"
@@ -134,7 +135,7 @@ export function AuthPageShell({
           </span>
           <Link
             href="/"
-            className="font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
+            className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
           >
             Beranda
           </Link>

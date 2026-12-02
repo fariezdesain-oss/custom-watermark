@@ -71,7 +71,7 @@ export function WatermarkControlsPanel({
                 type="button"
                 disabled={disabled}
                 onClick={() => applyAndCommit({ mode })}
-                className={`min-h-10 rounded-lg border-2 text-xs font-extrabold italic transition-colors ${
+                className={`min-h-11 rounded-lg border-2 text-xs font-extrabold italic transition-colors ${
                   active
                     ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_2px_0_#FF5FA8]"
                     : "border-transparent bg-transparent text-[var(--vk-color-muted)] hover:text-[var(--vk-color-text)]"
@@ -99,7 +99,7 @@ export function WatermarkControlsPanel({
                   onClick={() =>
                     applyAndCommit({ positionPreset: preset.key })
                   }
-                  className={`min-h-10 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${
+                  className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${
                     active
                       ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
                       : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)]"

@@ -113,10 +113,13 @@ body {
   background-color: var(--vk-color-bg);
   color: var(--vk-color-text);
   font-family: var(--vk-font-body);
-  font-size: 14px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+}
+
+body {
+  font-size: 14px;
 }
 
 h1,

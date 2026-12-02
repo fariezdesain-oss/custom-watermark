@@ -5,6 +5,15 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     page,
   }) => {
     const externalCdnRequests: string[] = [];
+    const hydrationErrors: string[] = [];
+    page.on("pageerror", (err) => {
+      hydrationErrors.push(err.message);
+    });
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && /hydrat/i.test(msg.text())) {
+        hydrationErrors.push(msg.text());
+      }
+    });
     page.on("request", (req) => {
       const url = req.url();
       if (url.includes("unpkg.com") || url.includes("jsdelivr.net")) {
@@ -53,6 +62,7 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     ).toBeVisible();
     await expect(page.getByText(/mode tamu/i)).toHaveCount(0);
 
+    expect(hydrationErrors).toEqual([]);
     expect(externalCdnRequests).toEqual([]);
   });
 

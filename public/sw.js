@@ -1,9 +1,8 @@
-const APP_SHELL_CACHE = "wm-studio-shell-v1";
+const APP_SHELL_CACHE = "wm-studio-shell-v2";
 const FFMPEG_VENDOR_CACHE = "wm-studio-ffmpeg-v1";
 const VALID_CACHES = new Set([APP_SHELL_CACHE, FFMPEG_VENDOR_CACHE]);
 
 const PRECACHE_URLS = [
-  "/",
   "/button.js",
   "/slider.js",
   "/icons/icon-192.png",
@@ -11,7 +10,14 @@ const PRECACHE_URLS = [
   "/icons/icon-maskable-512.png",
 ];
 
-function isCacheFirstStaticPath(pathname) {
+function isLocalhost(url) {
+  return url.hostname === "localhost" || url.hostname === "127.0.0.1";
+}
+
+function isCacheFirstStaticPath(pathname, url) {
+  if (pathname.startsWith("/_next/static/") && isLocalhost(url)) {
+    return false;
+  }
   return (
     pathname.startsWith("/vendor/ffmpeg/") ||
     pathname.startsWith("/_next/static/") ||
@@ -109,8 +115,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isCacheFirstStaticPath(url.pathname)) {
+  if (isCacheFirstStaticPath(url.pathname, url)) {
     event.respondWith(handleCacheFirst(request, APP_SHELL_CACHE));
+    return;
+  }
+
+  if (isLocalhost(url) && url.pathname.startsWith("/_next/")) {
     return;
   }
 

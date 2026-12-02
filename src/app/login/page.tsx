@@ -23,10 +23,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     // Allow rendering /login cleanly if DB check fails on build or transient issue.
   }
 
+  const googleOAuthEnabled = Boolean(
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
+  );
+
   return (
     <LoginForm
       nextPath={nextPath}
       redirectReason={rawNext ? nextPath : null}
+      googleOAuthEnabled={googleOAuthEnabled}
     />
   );
 }

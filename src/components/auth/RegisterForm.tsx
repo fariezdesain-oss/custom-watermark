@@ -18,6 +18,10 @@ import {
 } from "@/core/constants";
 import { authClient } from "@/server/auth/auth-client";
 import { AuthPageShell } from "./AuthPageShell";
+import {
+  formatSocialAuthError,
+  GOOGLE_OAUTH_UNCONFIGURED_NOTICE,
+} from "./google-auth-helper";
 
 const clientRegisterSchema = z.object({
   display_name: z
@@ -34,12 +38,16 @@ const clientRegisterSchema = z.object({
 
 export interface RegisterFormProps {
   nextPath: string;
+  googleOAuthEnabled?: boolean;
 }
 
 /**
  * Account registration view supporting Email/Password and Google OAuth.
  */
-export function RegisterForm({ nextPath }: RegisterFormProps) {
+export function RegisterForm({
+  nextPath,
+  googleOAuthEnabled = true,
+}: RegisterFormProps) {
   const router = useRouter();
   const submitBtnRef = useRef<SakugaButtonHandle | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -110,6 +118,10 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
 
   const handleGoogleRegister = async () => {
     setErrorMessage(null);
+    if (!googleOAuthEnabled) {
+      setErrorMessage(GOOGLE_OAUTH_UNCONFIGURED_NOTICE);
+      return;
+    }
     setIsGoogleLoading(true);
     try {
       const result = await authClient.signIn.social({
@@ -118,8 +130,10 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
       });
       if (result?.error) {
         setErrorMessage(
-          result.error.message ||
+          formatSocialAuthError(
+            result.error.message,
             "Pendaftaran Google belum tersedia atau dibatalkan.",
+          ),
         );
       }
     } catch {
@@ -200,21 +214,28 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
           </div>
         ) : null}
 
-        <SakugaButton
-          variant="secondary"
-          fullWidth
-          disabled={isSubmitting || isGoogleLoading}
-          onClick={handleGoogleRegister}
-        >
-          <span className="inline-flex items-center justify-center gap-2">
-            <Chrome className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {isGoogleLoading
-                ? "Menghubungkan Google..."
-                : "Daftar dengan Google"}
+        <div className="grid gap-1.5">
+          <SakugaButton
+            variant="secondary"
+            fullWidth
+            disabled={isSubmitting || isGoogleLoading || !googleOAuthEnabled}
+            onClick={handleGoogleRegister}
+          >
+            <span className="inline-flex items-center justify-center gap-2">
+              <Chrome className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {isGoogleLoading
+                  ? "Menghubungkan Google..."
+                  : "Daftar dengan Google"}
+              </span>
             </span>
-          </span>
-        </SakugaButton>
+          </SakugaButton>
+          {!googleOAuthEnabled ? (
+            <p className="text-xs text-[var(--vk-color-muted)]">
+              {GOOGLE_OAUTH_UNCONFIGURED_NOTICE}
+            </p>
+          ) : null}
+        </div>
 
         <div className="flex items-center gap-3 text-xs font-bold text-[var(--vk-color-muted)]">
           <span className="h-0.5 flex-1 bg-[var(--vk-color-border)]/20" />

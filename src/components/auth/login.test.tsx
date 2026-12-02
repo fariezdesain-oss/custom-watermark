@@ -24,5 +24,14 @@ describe("LoginForm component (T-007)", () => {
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("guest=1");
     expect(html).not.toContain("\u2014");
+
+    const disabledOAuthHtml = renderToStaticMarkup(
+      <LoginForm
+        nextPath="/editor"
+        redirectReason={null}
+        googleOAuthEnabled={false}
+      />,
+    );
+    expect(disabledOAuthHtml).toContain("GOOGLE_CLIENT_ID");
   });
 });

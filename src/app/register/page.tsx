@@ -23,5 +23,14 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
     // Allow rendering /register cleanly during build or transient DB error.
   }
 
-  return <RegisterForm nextPath={nextPath} />;
+  const googleOAuthEnabled = Boolean(
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
+  );
+
+  return (
+    <RegisterForm
+      nextPath={nextPath}
+      googleOAuthEnabled={googleOAuthEnabled}
+    />
+  );
 }

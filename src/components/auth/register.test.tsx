@@ -24,5 +24,10 @@ describe("RegisterForm component (T-008)", () => {
     expect(html).toContain('href="/login?next=%2Feditor"');
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("\u2014");
+
+    const disabledOAuthHtml = renderToStaticMarkup(
+      <RegisterForm nextPath="/editor" googleOAuthEnabled={false} />,
+    );
+    expect(disabledOAuthHtml).toContain("GOOGLE_CLIENT_ID");
   });
 });

@@ -1,110 +1,271 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { Profile, UserSettings } from "@/core/domain";
-import type { QuotaAndRetentionService } from "../quota";
+import { MAX_PRESET_COUNT, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
+import { settingsToWatermarkConfig } from "@/core/domain/settings-mapper";
+import type { Database } from "@/server/db";
+import { ApiHttpError } from "@/server/http/api-response";
 import {
-  UserSettingsService,
-  type SettingsRepository,
+  handleGetSettings,
+  handlePatchSettings,
+  type SettingsServiceDeps,
 } from "./settings-service";
 
-const USER_A = "11111111-1111-4111-8111-111111111111";
-const PRESET_OWN = "aaaa1111-1111-4111-8111-111111111111";
-const PRESET_FOREIGN = "bbbb2222-2222-4222-8222-222222222222";
+function createSettingsHarness(initialUserId: string | null = "usr_settings") {
+  let activeUserId = initialUserId;
 
-function makeFixture() {
-  const profile: Profile = {
-    id: USER_A,
-    email: "budi@example.com",
-    display_name: "Budi",
-    avatar_url: null,
-    storage_quota_bytes: 262_144_000,
-    max_presets: 20,
-    created_at: "2026-11-01T00:00:00.000Z",
-    updated_at: "2026-11-01T00:00:00.000Z",
+  const profileStore = new Map<
+    string,
+    {
+      id: string;
+      email: string;
+      displayName: string | null;
+      avatarUrl: string | null;
+      storageQuotaBytes: number;
+      maxPresets: number;
+    }
+  >();
+
+  const settingsStore = new Map<
+    string,
+    {
+      userId: string;
+      theme: string;
+      autoSaveResults: boolean;
+      defaultWatermarkId: string | null;
+      defaultMode: string;
+      defaultPositionPreset: string;
+      defaultXRatio: string;
+      defaultYRatio: string;
+      defaultScalePercent: string;
+      defaultOpacity: number;
+      defaultMarginPercent: string;
+      defaultRotationDeg: string;
+      defaultTileSpacingPercent: string;
+      defaultImageFormat: string;
+    }
+  >();
+
+  const watermarkOwners = new Map<string, string>();
+
+  const createWhereResult = <T>(rowsFn: () => T[]) => {
+    const p = Promise.resolve(rowsFn());
+    return {
+      limit: vi.fn(async (n: number) => rowsFn().slice(0, n)),
+      then: p.then.bind(p),
+      catch: p.catch.bind(p),
+      finally: p.finally.bind(p),
+    };
   };
 
-  const settings: UserSettings = {
-    user_id: USER_A,
-    theme: "light",
-    auto_save_results: false,
-    default_watermark_id: PRESET_OWN,
-    default_mode: "single",
-    default_position_preset: "bottom-right",
-    default_x_ratio: 0.85,
-    default_y_ratio: 0.85,
-    default_scale_percent: 20,
-    default_opacity: 80,
-    default_margin_percent: 4,
-    default_rotation_deg: 0,
-    default_tile_spacing_percent: 25,
-    default_image_format: "png",
-    updated_at: "2026-11-01T00:00:00.000Z",
-  };
+  let selectCall = 0;
 
-  const repo: SettingsRepository = {
-    getProfile: vi.fn(async () => ({ ...profile })),
-    getOrCreateSettings: vi.fn(async () => ({ ...settings })),
-    presetBelongsToUser: vi.fn(
-      async (userId, presetId) => userId === USER_A && presetId === PRESET_OWN,
-    ),
-    updateProfileDisplayName: vi.fn(async (_userId, displayName) => {
-      profile.display_name = displayName;
-      return { ...profile };
-    }),
-    updateSettings: vi.fn(async (_userId, patch) => {
-      Object.assign(settings, patch);
-      return { ...settings };
-    }),
-  };
-
-  const quota = {
-    getUsage: vi.fn(async () => ({
-      used_bytes: 1_500_000,
-      storage_quota_bytes: 262_144_000,
-      preset_count: 2,
-      max_presets: 20,
+  const mockDb = {
+    insert: vi.fn(() => ({
+      values: vi.fn((vals: Record<string, unknown>) => ({
+        onConflictDoNothing: vi.fn(async () => {
+          if ("email" in vals) {
+            const id = String(vals.id);
+            if (!profileStore.has(id)) {
+              profileStore.set(id, {
+                id,
+                email: String(vals.email),
+                displayName: (vals.displayName as string | null) ?? null,
+                avatarUrl: (vals.avatarUrl as string | null) ?? null,
+                storageQuotaBytes: USER_STORAGE_QUOTA_BYTES,
+                maxPresets: MAX_PRESET_COUNT,
+              });
+            }
+          } else if ("userId" in vals) {
+            const uid = String(vals.userId);
+            if (!settingsStore.has(uid)) {
+              settingsStore.set(uid, {
+                userId: uid,
+                theme: "system",
+                autoSaveResults: false,
+                defaultWatermarkId: null,
+                defaultMode: "single",
+                defaultPositionPreset: "bottom-right",
+                defaultXRatio: "0.9000",
+                defaultYRatio: "0.9000",
+                defaultScalePercent: "20.00",
+                defaultOpacity: 75,
+                defaultMarginPercent: "4.00",
+                defaultRotationDeg: "0.00",
+                defaultTileSpacingPercent: "25.00",
+                defaultImageFormat: "png",
+              });
+            }
+          }
+          return [];
+        }),
+      })),
     })),
-  } as unknown as QuotaAndRetentionService;
+    select: vi.fn((shape?: Record<string, unknown>) => ({
+      from: vi.fn(() => ({
+        where: vi.fn(() => {
+          if (shape && "storageQuotaBytes" in shape) {
+            const prof = activeUserId ? profileStore.get(activeUserId) : null;
+            return createWhereResult(() => (prof ? [prof] : []));
+          }
+          if (shape && "count" in shape && "bytes" in shape) {
+            return createWhereResult(() => [{ count: 1, bytes: 2048 }]);
+          }
+          if (shape && "bytes" in shape) {
+            return createWhereResult(() => [{ bytes: 4096 }]);
+          }
+          if (shape && "id" in shape && Object.keys(shape).length === 1) {
+            return createWhereResult(() => {
+              for (const [wid, owner] of watermarkOwners.entries()) {
+                if (owner === activeUserId) return [{ id: wid }];
+              }
+              return [];
+            });
+          }
+
+          selectCall += 1;
+          const uid = activeUserId ?? "";
+          if (selectCall % 2 === 1) {
+            const prof = profileStore.get(uid);
+            return createWhereResult(() => (prof ? [prof] : []));
+          }
+          const st = settingsStore.get(uid);
+          return createWhereResult(() => (st ? [st] : []));
+        }),
+      })),
+    })),
+    update: vi.fn(() => ({
+      set: vi.fn((patch: Record<string, unknown>) => ({
+        where: vi.fn(async () => {
+          const uid = activeUserId ?? "";
+          if ("displayName" in patch) {
+            const prof = profileStore.get(uid);
+            if (prof) prof.displayName = patch.displayName as string | null;
+          }
+          if ("theme" in patch || "defaultMode" in patch || "autoSaveResults" in patch || "defaultOpacity" in patch) {
+            const st = settingsStore.get(uid);
+            if (st) {
+              Object.assign(st, patch);
+            }
+          }
+          return [];
+        }),
+      })),
+    })),
+  } as unknown as Database;
+
+  const deps: SettingsServiceDeps = {
+    db: mockDb,
+    requireUser: async () => {
+      if (!activeUserId) {
+        throw new ApiHttpError(401, "UNAUTHORIZED", "Silakan login terlebih dahulu.");
+      }
+      return {
+        sessionId: "sess_test",
+        user: {
+          id: activeUserId,
+          email: `${activeUserId}@studio.id`,
+          displayName: "Kreator Anime",
+          image: null,
+        },
+      };
+    },
+  };
 
   return {
-    service: new UserSettingsService(repo, quota),
-    repo,
-    quota,
+    deps,
+    watermarkOwners,
+    setActiveUser: (uid: string | null) => {
+      activeUserId = uid;
+    },
   };
 }
 
-describe("UserSettingsService", () => {
-  it("returns profile, settings, and quota usage on getAccountSettings", async () => {
-    const { service } = makeFixture();
-    const res = await service.getAccountSettings(USER_A);
+describe("settings-service (/api/settings) T-019", () => {
+  it("menolak GET dan PATCH saat belum login (401)", async () => {
+    const { deps } = createSettingsHarness(null);
 
-    expect(res.profile.email).toBe("budi@example.com");
-    expect(res.settings.default_image_format).toBe("png");
-    expect(res.usage.preset_count).toBe(2);
+    const getRes = await handleGetSettings(
+      new Request("http://localhost:3000/api/settings"),
+      deps,
+    );
+    expect(getRes.status).toBe(401);
+
+    const patchRes = await handlePatchSettings(
+      new Request("http://localhost:3000/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ theme: "dark" }),
+      }),
+      deps,
+    );
+    expect(patchRes.status).toBe(401);
   });
 
-  it("updates display_name and default watermark settings and rejects foreign default_watermark_id with 404", async () => {
-    const { service } = makeFixture();
+  it("memuat profil + default watermark via GET, memperbarui via PATCH, dan memetakan ke config editor", async () => {
+    const { deps, watermarkOwners } = createSettingsHarness("usr_rina");
+    const ownedWatermarkId = randomUUID();
+    watermarkOwners.set(ownedWatermarkId, "usr_rina");
 
-    await expect(
-      service.updateAccountSettings(USER_A, {
-        default_watermark_id: PRESET_FOREIGN,
+    const getRes = await handleGetSettings(
+      new Request("http://localhost:3000/api/settings"),
+      deps,
+    );
+    expect(getRes.status).toBe(200);
+    const initial = (await getRes.json()) as {
+      profile: { email: string; display_name: string };
+      settings: { default_mode: string; theme: string };
+      usage: { preset_count: number };
+    };
+    expect(initial.profile.email).toBe("usr_rina@studio.id");
+    expect(initial.usage.preset_count).toBe(1);
+
+    const patchRes = await handlePatchSettings(
+      new Request("http://localhost:3000/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          display_name: "Rina Studio Baru",
+          theme: "dark",
+          auto_save_results: true,
+          default_mode: "tiling",
+          default_position_preset: "center",
+          default_scale_percent: 30,
+          default_opacity: 85,
+          default_image_format: "webp",
+          default_watermark_id: ownedWatermarkId,
+        }),
       }),
-    ).rejects.toMatchObject({ status: 404, code: "PRESET_NOT_FOUND" });
-
-    const updated = await service.updateAccountSettings(USER_A, {
-      display_name: "Budi Studio",
-      theme: "dark",
-      auto_save_results: true,
-      default_mode: "tiling",
-      default_opacity: 65,
-      default_image_format: "webp",
-    });
-
-    expect(updated.profile.display_name).toBe("Budi Studio");
+      deps,
+    );
+    expect(patchRes.status).toBe(200);
+    const updated = (await patchRes.json()) as {
+      profile: { display_name: string };
+      settings: Parameters<typeof settingsToWatermarkConfig>[0];
+    };
+    expect(updated.profile.display_name).toBe("Rina Studio Baru");
     expect(updated.settings.theme).toBe("dark");
     expect(updated.settings.auto_save_results).toBe(true);
-    expect(updated.settings.default_mode).toBe("tiling");
-    expect(updated.settings.default_image_format).toBe("webp");
+
+    const editorConfig = settingsToWatermarkConfig(updated.settings);
+    expect(editorConfig.mode).toBe("tiling");
+    expect(editorConfig.positionPreset).toBe("center");
+    expect(editorConfig.scalePercent).toBe(30);
+    expect(editorConfig.opacity).toBe(85);
+    expect(editorConfig.imageFormat).toBe("webp");
+  });
+
+  it("menolak default_watermark_id milik akun lain (404)", async () => {
+    const { deps, watermarkOwners } = createSettingsHarness("usr_attacker");
+    const victimWatermark = randomUUID();
+    watermarkOwners.set(victimWatermark, "usr_victim");
+
+    const patchRes = await handlePatchSettings(
+      new Request("http://localhost:3000/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          default_watermark_id: victimWatermark,
+        }),
+      }),
+      deps,
+    );
+    expect(patchRes.status).toBe(404);
   });
 });
-

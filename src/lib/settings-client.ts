@@ -1,70 +1,66 @@
-"use client";
-
 import type {
-  ImageExportFormat,
-  ThemePreferenceValue,
-  UserSettings,
-  WatermarkConfig,
-} from "@/core/domain";
-import { readApiErrorMessage } from "./auth-client";
+  ClientSettingsPayload,
+  ClientSettingsSnapshot,
+} from "@/core/domain/settings-mapper";
 
-export function userSettingsToEditorDefaults(settings: UserSettings): {
-  config: WatermarkConfig;
-  imageFormat: ImageExportFormat;
-  autoSaveResults: boolean;
-  theme: ThemePreferenceValue;
-} {
-  return {
-    config: {
-      mode: settings.default_mode,
-      positionPreset: settings.default_position_preset,
-      xRatio: settings.default_x_ratio,
-      yRatio: settings.default_y_ratio,
-      scalePercent: settings.default_scale_percent,
-      opacity: settings.default_opacity,
-      marginPercent: settings.default_margin_percent,
-      rotationDeg: settings.default_rotation_deg,
-      tileSpacingPercent: settings.default_tile_spacing_percent,
-    },
-    imageFormat: settings.default_image_format,
-    autoSaveResults: settings.auto_save_results,
-    theme: settings.theme,
-  };
-}
-
-export async function saveEditorConfigAsDefault(params: {
-  config: WatermarkConfig;
-  imageFormat?: ImageExportFormat;
-  watermarkId?: string | null;
-}): Promise<void> {
-  const response = await fetch("/api/settings", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      default_mode: params.config.mode,
-      default_position_preset: params.config.positionPreset,
-      default_x_ratio: params.config.xRatio,
-      default_y_ratio: params.config.yRatio,
-      default_scale_percent: params.config.scalePercent,
-      default_opacity: Math.round(params.config.opacity),
-      default_margin_percent: params.config.marginPercent,
-      default_rotation_deg: params.config.rotationDeg,
-      default_tile_spacing_percent: params.config.tileSpacingPercent,
-      ...(params.imageFormat
-        ? { default_image_format: params.imageFormat }
-        : {}),
-      ...(params.watermarkId
-        ? { default_watermark_id: params.watermarkId }
-        : {}),
-    }),
-  });
-
-  if (!response.ok) {
-    const msg = await readApiErrorMessage(
-      response,
-      "Gagal menyimpan pengaturan default watermark.",
-    );
-    throw new Error(msg);
+async function parseErrorMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      error?: { message?: string };
+    };
+    return body.error?.message ?? fallback;
+  } catch {
+    return fallback;
   }
 }
 
+export async function fetchSettingsClient(): Promise<ClientSettingsSnapshot> {
+  const response = await fetch("/api/settings", {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, "Gagal memuat pengaturan akun."),
+    );
+  }
+  return (await response.json()) as ClientSettingsSnapshot;
+}
+
+export type PatchSettingsInput = Partial<ClientSettingsPayload> & {
+  display_name?: string;
+};
+
+export async function patchSettingsClient(
+  payload: PatchSettingsInput,
+): Promise<ClientSettingsSnapshot> {
+  const response = await fetch("/api/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, "Gagal menyimpan pengaturan akun."),
+    );
+  }
+  return (await response.json()) as ClientSettingsSnapshot;
+}
+
+export async function logoutClient(
+  scope: "local" | "global",
+): Promise<void> {
+  const response = await fetch("/api/auth/logout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scope }),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, "Gagal keluar dari sesi akun."),
+    );
+  }
+}

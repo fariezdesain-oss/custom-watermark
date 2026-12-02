@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_PRESET_COUNT, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
+import type { ClientSettingsSnapshot } from "@/core/domain/settings-mapper";
+import { SettingsWorkspace } from "./SettingsWorkspace";
+
+const pushMock = vi.fn();
+const refreshMock = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/settings",
+  useRouter: () => ({ push: pushMock, refresh: refreshMock }),
+}));
+
+const INITIAL_SNAPSHOT: ClientSettingsSnapshot = {
+  profile: {
+    id: "usr-1",
+    email: "rina@studio.id",
+    display_name: "Rina Studio Foto",
+    avatar_url: null,
+  },
+  settings: {
+    theme: "light",
+    auto_save_results: true,
+    default_watermark_id: null,
+    default_mode: "single",
+    default_position_preset: "bottom-right",
+    default_x_ratio: 0.9,
+    default_y_ratio: 0.9,
+    default_scale_percent: 22,
+    default_opacity: 78,
+    default_margin_percent: 4,
+    default_rotation_deg: 0,
+    default_tile_spacing_percent: 25,
+    default_image_format: "png",
+  },
+  usage: {
+    used_bytes: 20 * 1024 * 1024,
+    storage_quota_bytes: USER_STORAGE_QUOTA_BYTES,
+    preset_count: 3,
+    max_presets: MAX_PRESET_COUNT,
+  },
+};
+
+describe("SettingsWorkspace (/settings) T-019", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    pushMock.mockReset();
+    refreshMock.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("menyimpan pengaturan default lewat PATCH /api/settings dan menangani tema + logout lokal/global", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+
+      if (url === "/api/settings" && init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            profile: {
+              ...INITIAL_SNAPSHOT.profile,
+              display_name:
+                typeof body.display_name === "string"
+                  ? body.display_name
+                  : INITIAL_SNAPSHOT.profile.display_name,
+            },
+            settings: {
+              ...INITIAL_SNAPSHOT.settings,
+              ...body,
+            },
+            usage: INITIAL_SNAPSHOT.usage,
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url === "/api/auth/logout" && init?.method === "POST") {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+
+      return new Response(JSON.stringify(INITIAL_SNAPSHOT), { status: 200 });
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SettingsWorkspace initialSnapshot={INITIAL_SNAPSHOT} />);
+
+    expect(screen.getByText("Rina Studio Foto")).toBeTruthy();
+    expect(screen.getByText("20.0 / 250 MB")).toBeTruthy();
+    expect(screen.getByText("3 / 20 preset")).toBeTruthy();
+
+    // Update scale & save default settings
+    const scaleInput = screen.getByLabelText("Ukuran Default (% lebar)");
+    fireEvent.change(scaleInput, { target: { value: "35" } });
+    fireEvent.click(screen.getByText("Simpan Pengaturan Default"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Pengaturan default watermark dan tema akun berhasil disimpan/i),
+      ).toBeTruthy();
+    });
+
+    const patchCalls = fetchMock.mock.calls.filter(
+      ([u, opts]) => String(u) === "/api/settings" && opts?.method === "PATCH",
+    );
+    expect(patchCalls.length).toBeGreaterThan(0);
+    expect(String(patchCalls[0]?.[1]?.body)).toContain(
+      '"default_scale_percent":35',
+    );
+
+    // Switch theme to dark
+    fireEvent.click(screen.getByRole("button", { name: "Gelap" }));
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("dark");
+    });
+
+    // Global logout -> /api/auth/logout scope global & redirect /login
+    fireEvent.click(screen.getByRole("button", { name: /Logout Semua Perangkat/i }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, opts]) =>
+            String(u) === "/api/auth/logout" &&
+            String(opts?.body).includes('"scope":"global"'),
+        ),
+      ).toBe(true);
+      expect(pushMock).toHaveBeenCalledWith("/login");
+    });
+  });
+});

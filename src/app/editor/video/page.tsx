@@ -1,6 +1,6 @@
 import { VideoEditorWorkspace } from "@/components/editor/VideoEditorWorkspace";
-import { parseWatermarkConfigParam } from "@/lib/results-client";
 import { requirePageSession } from "@/server/auth/route-guard";
+import { resolveEditorBootstrap } from "@/server/settings/settings-service";
 
 export const dynamic = "force-dynamic";
 
@@ -11,15 +11,11 @@ interface VideoEditorPageProps {
 export default async function VideoEditorPage({
   searchParams,
 }: VideoEditorPageProps) {
-  await requirePageSession("/editor/video");
-  const params = await searchParams;
-  const presetId = typeof params.preset === "string" ? params.preset : null;
-  const parsedConfig = parseWatermarkConfigParam(params.config);
-
-  return (
-    <VideoEditorWorkspace
-      initialPresetId={presetId}
-      initialConfig={parsedConfig}
-    />
+  const session = await requirePageSession("/editor/video");
+  const bootstrap = await resolveEditorBootstrap(
+    session.user,
+    await searchParams,
   );
+
+  return <VideoEditorWorkspace {...bootstrap} />;
 }

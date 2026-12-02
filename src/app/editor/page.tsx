@@ -1,6 +1,6 @@
 import { ImageEditorWorkspace } from "@/components/editor/ImageEditorWorkspace";
-import { parseWatermarkConfigParam } from "@/lib/results-client";
 import { requirePageSession } from "@/server/auth/route-guard";
+import { resolveEditorBootstrap } from "@/server/settings/settings-service";
 
 export const dynamic = "force-dynamic";
 
@@ -11,15 +11,11 @@ interface ImageEditorPageProps {
 export default async function ImageEditorPage({
   searchParams,
 }: ImageEditorPageProps) {
-  await requirePageSession("/editor");
-  const params = await searchParams;
-  const presetId = typeof params.preset === "string" ? params.preset : null;
-  const parsedConfig = parseWatermarkConfigParam(params.config);
-
-  return (
-    <ImageEditorWorkspace
-      initialPresetId={presetId}
-      initialConfig={parsedConfig}
-    />
+  const session = await requirePageSession("/editor");
+  const bootstrap = await resolveEditorBootstrap(
+    session.user,
+    await searchParams,
   );
+
+  return <ImageEditorWorkspace {...bootstrap} />;
 }

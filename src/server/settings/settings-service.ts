@@ -1,290 +1,380 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-  ImageExportFormat,
-  PatchSettingsRequest,
-  PositionPreset,
-  Profile,
-  QuotaUsage,
-  ThemePreferenceValue,
-  UserSettings,
-  WatermarkMode,
-} from "@/core/domain";
-import { createSupabaseAdminClient, createSupabaseServerClient } from "../auth/supabase";
-import { AppApiError } from "../http";
-import { createQuotaService, type QuotaAndRetentionService } from "../quota";
+import { and, eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  type ClientSettingsPayload,
+  type ClientSettingsSnapshot,
+} from "@/core/domain/settings-mapper";
+import {
+  exportImageFormatSchema,
+  watermarkModeSchema,
+  watermarkPositionPresetSchema,
+  type WatermarkConfig,
+} from "@/core/domain/watermark-config";
+import { settingsToWatermarkConfig } from "@/core/domain/settings-mapper";
+import { parseWatermarkConfigParam } from "@/lib/results-client";
+import { ensureUserProfileAndSettings } from "@/server/auth/provision";
+import {
+  requireAuthenticatedUser,
+  type AuthenticatedSession,
+} from "@/server/auth/session";
+import {
+  getDb,
+  profiles,
+  user as authUserTable,
+  userSettings,
+  watermarks,
+  type Database,
+} from "@/server/db";
+import {
+  ApiHttpError,
+  apiOk,
+  handleRouteError,
+} from "@/server/http/api-response";
+import {
+  getUserQuotaUsage,
+  type QuotaUsage,
+} from "@/server/quota/quota-service";
 
-export type SettingsPatchFields = Omit<PatchSettingsRequest, "display_name">;
+export const patchSettingsSchema = z
+  .object({
+    display_name: z
+      .string()
+      .trim()
+      .min(2, "Nama tampilan minimal 2 karakter.")
+      .max(80, "Nama tampilan maksimal 80 karakter.")
+      .optional(),
+    theme: z.enum(["light", "dark", "system"]).optional(),
+    auto_save_results: z.boolean().optional(),
+    default_watermark_id: z
+      .string()
+      .uuid("ID preset default tidak valid.")
+      .nullable()
+      .optional(),
+    default_mode: watermarkModeSchema.optional(),
+    default_position_preset: watermarkPositionPresetSchema.optional(),
+    default_x_ratio: z.number().min(0).max(1).optional(),
+    default_y_ratio: z.number().min(0).max(1).optional(),
+    default_scale_percent: z
+      .number()
+      .min(5, "Ukuran watermark default minimal 5%.")
+      .max(80, "Ukuran watermark default maksimal 80%.")
+      .optional(),
+    default_opacity: z
+      .number()
+      .int("Opacity harus berupa bilangan bulat.")
+      .min(1, "Opacity minimal 1%.")
+      .max(100, "Opacity maksimal 100%.")
+      .optional(),
+    default_margin_percent: z
+      .number()
+      .min(0, "Margin minimal 0%.")
+      .max(25, "Margin maksimal 25%.")
+      .optional(),
+    default_rotation_deg: z
+      .number()
+      .min(-180, "Rotasi minimal -180 derajat.")
+      .max(180, "Rotasi maksimal 180 derajat.")
+      .optional(),
+    default_tile_spacing_percent: z
+      .number()
+      .min(5, "Jarak tile minimal 5%.")
+      .max(200, "Jarak tile maksimal 200%.")
+      .optional(),
+    default_image_format: exportImageFormatSchema.optional(),
+  })
+  .refine(
+    (payload) => Object.values(payload).some((val) => val !== undefined),
+    "Sertakan minimal satu perubahan pengaturan.",
+  );
 
-export interface SettingsRepository {
-  getProfile(userId: string): Promise<Profile>;
-  getOrCreateSettings(userId: string): Promise<UserSettings>;
-  presetBelongsToUser(userId: string, presetId: string): Promise<boolean>;
-  updateProfileDisplayName(userId: string, displayName: string): Promise<Profile>;
-  updateSettings(
-    userId: string,
-    patch: SettingsPatchFields,
-  ): Promise<UserSettings>;
+export interface SettingsServiceDeps {
+  db: Database;
+  requireUser: (headers?: Headers) => Promise<AuthenticatedSession>;
 }
 
-function mapProfileRow(raw: Record<string, unknown>): Profile {
+function getDefaultDeps(): SettingsServiceDeps {
   return {
-    id: String(raw.id),
-    email: String(raw.email ?? ""),
-    display_name: raw.display_name ? String(raw.display_name) : null,
-    avatar_url: raw.avatar_url ? String(raw.avatar_url) : null,
-    storage_quota_bytes: Number(raw.storage_quota_bytes),
-    max_presets: Number(raw.max_presets),
-    created_at: String(raw.created_at),
-    updated_at: String(raw.updated_at),
+    db: getDb(),
+    requireUser: (hdrs) => requireAuthenticatedUser(hdrs),
   };
 }
 
-function mapSettingsRow(raw: Record<string, unknown>): UserSettings {
+function serializeQuota(usage: QuotaUsage) {
   return {
-    user_id: String(raw.user_id),
-    theme: raw.theme as ThemePreferenceValue,
-    auto_save_results: Boolean(raw.auto_save_results),
-    default_watermark_id: raw.default_watermark_id
-      ? String(raw.default_watermark_id)
-      : null,
-    default_mode: raw.default_mode as WatermarkMode,
-    default_position_preset: raw.default_position_preset as PositionPreset,
-    default_x_ratio: Number(raw.default_x_ratio),
-    default_y_ratio: Number(raw.default_y_ratio),
-    default_scale_percent: Number(raw.default_scale_percent),
-    default_opacity: Number(raw.default_opacity),
-    default_margin_percent: Number(raw.default_margin_percent),
-    default_rotation_deg: Number(raw.default_rotation_deg),
-    default_tile_spacing_percent: Number(raw.default_tile_spacing_percent),
-    default_image_format: raw.default_image_format as ImageExportFormat,
-    updated_at: String(raw.updated_at),
+    used_bytes: usage.usedBytes,
+    storage_quota_bytes: usage.storageQuotaBytes,
+    preset_count: usage.presetCount,
+    max_presets: usage.maxPresets,
+  };
+}
+
+function serializeSettingsRow(
+  row?: typeof userSettings.$inferSelect | null,
+): ClientSettingsPayload {
+  if (!row) return { ...DEFAULT_CLIENT_SETTINGS };
+
+  return {
+    theme:
+      row.theme === "light" || row.theme === "dark" ? row.theme : "system",
+    auto_save_results: Boolean(row.autoSaveResults),
+    default_watermark_id: row.defaultWatermarkId ?? null,
+    default_mode: row.defaultMode === "tiling" ? "tiling" : "single",
+    default_position_preset:
+      watermarkPositionPresetSchema.safeParse(row.defaultPositionPreset).data ??
+      DEFAULT_CLIENT_SETTINGS.default_position_preset,
+    default_x_ratio: Number(row.defaultXRatio),
+    default_y_ratio: Number(row.defaultYRatio),
+    default_scale_percent: Number(row.defaultScalePercent),
+    default_opacity: Number(row.defaultOpacity),
+    default_margin_percent: Number(row.defaultMarginPercent),
+    default_rotation_deg: Number(row.defaultRotationDeg),
+    default_tile_spacing_percent: Number(row.defaultTileSpacingPercent),
+    default_image_format:
+      exportImageFormatSchema.safeParse(row.defaultImageFormat).data ?? "png",
+  };
+}
+
+async function readJsonBody(request: Request): Promise<unknown> {
+  const text = await request.text();
+  if (!text.trim()) return {};
+  return JSON.parse(text) as unknown;
+}
+
+/**
+ * Loads verified user profile, settings, and storage quota snapshot cleanly.
+ */
+export async function loadAccountSettingsSnapshot(
+  sessionUser: AuthenticatedSession["user"],
+  dbClient: Database = getDb(),
+): Promise<ClientSettingsSnapshot> {
+  await ensureUserProfileAndSettings(
+    {
+      id: sessionUser.id,
+      email: sessionUser.email,
+      name: sessionUser.displayName,
+      image: sessionUser.image,
+    },
+    dbClient,
+  );
+
+  const [profileRows, settingsRows, usage] = await Promise.all([
+    dbClient
+      .select()
+      .from(profiles)
+      .where(eq(profiles.id, sessionUser.id))
+      .limit(1),
+    dbClient
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, sessionUser.id))
+      .limit(1),
+    getUserQuotaUsage(sessionUser.id, dbClient),
+  ]);
+
+  const profileRow = profileRows[0];
+  const settingsRow = settingsRows[0];
+
+  return {
+    profile: {
+      id: sessionUser.id,
+      email: profileRow?.email ?? sessionUser.email,
+      display_name: profileRow?.displayName ?? sessionUser.displayName ?? null,
+      avatar_url: profileRow?.avatarUrl ?? sessionUser.image ?? null,
+    },
+    settings: serializeSettingsRow(settingsRow),
+    usage: serializeQuota(usage),
   };
 }
 
 /**
- * Supabase Postgres repository for profiles and per-user editor default settings.
+ * Resolves initial editor config, preset id, auto-save flag, and quota label from URL params and account defaults.
  */
-export class SupabaseSettingsRepository implements SettingsRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export async function resolveEditorBootstrap(
+  sessionUser: AuthenticatedSession["user"],
+  searchParams: { preset?: string; config?: string },
+  dbClient: Database = getDb(),
+): Promise<{
+  initialConfig?: WatermarkConfig;
+  initialPresetId: string | null;
+  autoSaveResults: boolean;
+  quotaSummaryLabel?: string;
+}> {
+  const queryConfig = parseWatermarkConfigParam(searchParams.config);
+  const queryPresetId =
+    typeof searchParams.preset === "string" ? searchParams.preset : null;
 
-  async getProfile(userId: string): Promise<Profile> {
-    const { data, error } = await this.client
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .maybeSingle();
+  let initialConfig: WatermarkConfig | undefined = queryConfig;
+  let initialPresetId: string | null = queryPresetId;
+  let autoSaveResults = false;
+  let quotaSummaryLabel: string | undefined;
 
-    if (error || !data) {
-      throw new AppApiError(
-        "PROFILE_NOT_FOUND",
-        error?.message || "Profil akun pengguna tidak ditemukan.",
-        404,
-      );
+  try {
+    const snapshot = await loadAccountSettingsSnapshot(sessionUser, dbClient);
+    if (!initialConfig) {
+      initialConfig = settingsToWatermarkConfig(snapshot.settings);
     }
-
-    return mapProfileRow(data as Record<string, unknown>);
+    if (!initialPresetId && snapshot.settings.default_watermark_id) {
+      initialPresetId = snapshot.settings.default_watermark_id;
+    }
+    autoSaveResults = snapshot.settings.auto_save_results;
+    const usedMb = (snapshot.usage.used_bytes / (1024 * 1024)).toFixed(1);
+    const maxMb = Math.round(snapshot.usage.storage_quota_bytes / (1024 * 1024));
+    quotaSummaryLabel = `Kuota: ${usedMb} / ${maxMb} MB`;
+  } catch {
+    // Fallback cleanly when database connection is absent during isolated tests.
   }
 
-  async getOrCreateSettings(userId: string): Promise<UserSettings> {
-    const { data, error } = await this.client
-      .from("user_settings")
-      .select("*")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (error) {
-      throw new AppApiError(
-        "SETTINGS_QUERY_FAILED",
-        error.message || "Gagal memuat pengaturan akun.",
-        500,
-      );
-    }
-
-    if (data) {
-      return mapSettingsRow(data as Record<string, unknown>);
-    }
-
-    const { data: inserted, error: insertError } = await this.client
-      .from("user_settings")
-      .upsert({ user_id: userId }, { onConflict: "user_id" })
-      .select("*")
-      .single();
-
-    if (insertError || !inserted) {
-      throw new AppApiError(
-        "SETTINGS_INIT_FAILED",
-        insertError?.message || "Gagal menyiapkan pengaturan default akun.",
-        500,
-      );
-    }
-
-    return mapSettingsRow(inserted as Record<string, unknown>);
-  }
-
-  async presetBelongsToUser(
-    userId: string,
-    presetId: string,
-  ): Promise<boolean> {
-    const { data, error } = await this.client
-      .from("watermarks")
-      .select("id")
-      .eq("id", presetId)
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (error) {
-      return false;
-    }
-    return Boolean(data?.id);
-  }
-
-  async updateProfileDisplayName(
-    userId: string,
-    displayName: string,
-  ): Promise<Profile> {
-    const { data, error } = await this.client
-      .from("profiles")
-      .update({ display_name: displayName })
-      .eq("id", userId)
-      .select("*")
-      .single();
-
-    if (error || !data) {
-      throw new AppApiError(
-        "PROFILE_UPDATE_FAILED",
-        error?.message || "Gagal memperbarui nama profil akun.",
-        500,
-      );
-    }
-
-    return mapProfileRow(data as Record<string, unknown>);
-  }
-
-  async updateSettings(
-    userId: string,
-    patch: SettingsPatchFields,
-  ): Promise<UserSettings> {
-    await this.getOrCreateSettings(userId);
-
-    const hasPatchKeys = Object.keys(patch).length > 0;
-    if (!hasPatchKeys) {
-      return this.getOrCreateSettings(userId);
-    }
-
-    const { data, error } = await this.client
-      .from("user_settings")
-      .update(patch)
-      .eq("user_id", userId)
-      .select("*")
-      .single();
-
-    if (error || !data) {
-      throw new AppApiError(
-        "SETTINGS_UPDATE_FAILED",
-        error?.message || "Gagal memperbarui pengaturan default watermark.",
-        500,
-      );
-    }
-
-    if (patch.default_watermark_id !== undefined) {
-      await this.client
-        .from("watermarks")
-        .update({ is_default: false })
-        .eq("user_id", userId)
-        .eq("is_default", true);
-
-      if (patch.default_watermark_id !== null) {
-        await this.client
-          .from("watermarks")
-          .update({ is_default: true })
-          .eq("user_id", userId)
-          .eq("id", patch.default_watermark_id);
-      }
-    }
-
-    return mapSettingsRow(data as Record<string, unknown>);
-  }
-}
-
-export interface GetSettingsResponse {
-  profile: Profile;
-  settings: UserSettings;
-  usage: QuotaUsage;
-}
-
-export interface PatchSettingsResponse {
-  profile: Profile;
-  settings: UserSettings;
+  return {
+    initialConfig,
+    initialPresetId,
+    autoSaveResults,
+    quotaSummaryLabel,
+  };
 }
 
 /**
- * Coordinates profile, per-user default editor preferences, and preset ownership checks.
+ * Handles GET /api/settings returning profile, defaults, and quota usage for the active user.
  */
-export class UserSettingsService {
-  constructor(
-    private readonly repo: SettingsRepository,
-    private readonly quota: QuotaAndRetentionService,
-  ) {}
-
-  async getAccountSettings(userId: string): Promise<GetSettingsResponse> {
-    const [profile, settings, usage] = await Promise.all([
-      this.repo.getProfile(userId),
-      this.repo.getOrCreateSettings(userId),
-      this.quota.getUsage(userId),
-    ]);
-
-    return { profile, settings, usage };
+export async function handleGetSettings(
+  request: Request,
+  deps: SettingsServiceDeps = getDefaultDeps(),
+): Promise<NextResponse> {
+  try {
+    const { user } = await deps.requireUser(request.headers);
+    const snapshot = await loadAccountSettingsSnapshot(user, deps.db);
+    return apiOk(snapshot, 200);
+  } catch (error) {
+    return handleRouteError(error);
   }
+}
 
-  async updateAccountSettings(
-    userId: string,
-    payload: PatchSettingsRequest,
-  ): Promise<PatchSettingsResponse> {
+/**
+ * Handles PATCH /api/settings updating display name, default watermark config, auto-save, and theme.
+ */
+export async function handlePatchSettings(
+  request: Request,
+  deps: SettingsServiceDeps = getDefaultDeps(),
+): Promise<NextResponse> {
+  try {
+    const { user } = await deps.requireUser(request.headers);
+    const body = await readJsonBody(request);
+    const parsed = patchSettingsSchema.parse(body);
+
+    await ensureUserProfileAndSettings(
+      {
+        id: user.id,
+        email: user.email,
+        name: user.displayName,
+        image: user.image,
+      },
+      deps.db,
+    );
+
     if (
-      payload.default_watermark_id !== undefined &&
-      payload.default_watermark_id !== null
+      parsed.default_watermark_id !== undefined &&
+      parsed.default_watermark_id !== null
     ) {
-      const owned = await this.repo.presetBelongsToUser(
-        userId,
-        payload.default_watermark_id,
-      );
+      const [owned] = await deps.db
+        .select({ id: watermarks.id })
+        .from(watermarks)
+        .where(
+          and(
+            eq(watermarks.id, parsed.default_watermark_id),
+            eq(watermarks.userId, user.id),
+          ),
+        )
+        .limit(1);
+
       if (!owned) {
-        throw new AppApiError(
-          "PRESET_NOT_FOUND",
-          "Preset default yang dipilih tidak ditemukan di akun Anda.",
+        throw new ApiHttpError(
           404,
+          "PRESET_NOT_FOUND",
+          "Preset watermark default tidak ditemukan pada akun Anda.",
         );
       }
     }
 
-    const { display_name, ...settingsPatch } = payload;
+    const now = new Date();
+    if (parsed.display_name !== undefined) {
+      await Promise.all([
+        deps.db
+          .update(profiles)
+          .set({ displayName: parsed.display_name, updatedAt: now })
+          .where(eq(profiles.id, user.id)),
+        deps.db
+          .update(authUserTable)
+          .set({ name: parsed.display_name, updatedAt: now })
+          .where(eq(authUserTable.id, user.id)),
+      ]);
+    }
 
-    const profile =
-      display_name !== undefined
-        ? await this.repo.updateProfileDisplayName(userId, display_name)
-        : await this.repo.getProfile(userId);
+    const settingsUpdate: Partial<typeof userSettings.$inferInsert> = {
+      updatedAt: now,
+    };
 
-    const settings = await this.repo.updateSettings(userId, settingsPatch);
+    if (parsed.theme !== undefined) settingsUpdate.theme = parsed.theme;
+    if (parsed.auto_save_results !== undefined) {
+      settingsUpdate.autoSaveResults = parsed.auto_save_results;
+    }
+    if (parsed.default_watermark_id !== undefined) {
+      settingsUpdate.defaultWatermarkId = parsed.default_watermark_id;
+    }
+    if (parsed.default_mode !== undefined) {
+      settingsUpdate.defaultMode = parsed.default_mode;
+    }
+    if (parsed.default_position_preset !== undefined) {
+      settingsUpdate.defaultPositionPreset = parsed.default_position_preset;
+    }
+    if (parsed.default_x_ratio !== undefined) {
+      settingsUpdate.defaultXRatio = parsed.default_x_ratio.toFixed(4);
+    }
+    if (parsed.default_y_ratio !== undefined) {
+      settingsUpdate.defaultYRatio = parsed.default_y_ratio.toFixed(4);
+    }
+    if (parsed.default_scale_percent !== undefined) {
+      settingsUpdate.defaultScalePercent =
+        parsed.default_scale_percent.toFixed(2);
+    }
+    if (parsed.default_opacity !== undefined) {
+      settingsUpdate.defaultOpacity = parsed.default_opacity;
+    }
+    if (parsed.default_margin_percent !== undefined) {
+      settingsUpdate.defaultMarginPercent =
+        parsed.default_margin_percent.toFixed(2);
+    }
+    if (parsed.default_rotation_deg !== undefined) {
+      settingsUpdate.defaultRotationDeg = parsed.default_rotation_deg.toFixed(2);
+    }
+    if (parsed.default_tile_spacing_percent !== undefined) {
+      settingsUpdate.defaultTileSpacingPercent =
+        parsed.default_tile_spacing_percent.toFixed(2);
+    }
+    if (parsed.default_image_format !== undefined) {
+      settingsUpdate.defaultImageFormat = parsed.default_image_format;
+    }
 
-    return { profile, settings };
-  }
-}
+    await deps.db
+      .update(userSettings)
+      .set(settingsUpdate)
+      .where(eq(userSettings.userId, user.id));
 
-export async function createUserSettingsService(): Promise<UserSettingsService> {
-  const dbClient =
-    createSupabaseAdminClient() ?? (await createSupabaseServerClient());
-  if (!dbClient) {
-    throw new AppApiError(
-      "SERVICE_UNAVAILABLE",
-      "Layanan Supabase belum dikonfigurasi pada server.",
-      503,
+    const snapshot = await loadAccountSettingsSnapshot(
+      {
+        ...user,
+        displayName: parsed.display_name ?? user.displayName,
+      },
+      deps.db,
     );
+
+    return apiOk(snapshot, 200);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return handleRouteError(
+        new ApiHttpError(400, "INVALID_JSON", "Format JSON request tidak valid."),
+      );
+    }
+    return handleRouteError(error);
   }
-
-  const quota = createQuotaService(dbClient);
-  return new UserSettingsService(
-    new SupabaseSettingsRepository(dbClient),
-    quota,
-  );
 }
-

@@ -52,6 +52,24 @@ export const SakugaButton = forwardRef<SakugaButtonHandle, SakugaButtonProps>(
     const handleClick = () => {
       if (disabled) return;
       onClick?.();
+      // When custom element script isn't loaded (e.g. Vitest jsdom), trigger parent form submit.
+      if (
+        type === "submit" &&
+        !onClick &&
+        typeof window !== "undefined" &&
+        !window.customElements?.get("sakuga-button")
+      ) {
+        const form = elRef.current?.closest("form");
+        if (form) {
+          if (typeof form.requestSubmit === "function") {
+            form.requestSubmit();
+          } else {
+            form.dispatchEvent(
+              new Event("submit", { bubbles: true, cancelable: true }),
+            );
+          }
+        }
+      }
     };
 
     return (

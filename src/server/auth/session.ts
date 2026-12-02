@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { getSessionCookie } from "better-auth/cookies";
 import { ApiHttpError } from "@/server/http/api-response";
 import { getAuth, type AppAuth } from "./auth";
 
@@ -20,10 +21,18 @@ export interface AuthenticatedSession {
  */
 export async function getAuthenticatedSession(
   requestHeaders?: Headers,
-  authInstance: AppAuth = getAuth(),
+  authInstance?: AppAuth,
 ): Promise<AuthenticatedSession | null> {
   const resolvedHeaders = requestHeaders ?? (await headers());
-  const sessionData = await authInstance.api.getSession({
+  if (
+    !authInstance &&
+    (!process.env.DATABASE_URL || !getSessionCookie(resolvedHeaders))
+  ) {
+    return null;
+  }
+
+  const resolvedAuth = authInstance ?? getAuth();
+  const sessionData = await resolvedAuth.api.getSession({
     headers: resolvedHeaders,
   });
 
@@ -48,7 +57,7 @@ export async function getAuthenticatedSession(
  */
 export async function requireAuthenticatedUser(
   requestHeaders?: Headers,
-  authInstance: AppAuth = getAuth(),
+  authInstance?: AppAuth,
 ): Promise<AuthenticatedSession> {
   const session = await getAuthenticatedSession(requestHeaders, authInstance);
   if (!session) {

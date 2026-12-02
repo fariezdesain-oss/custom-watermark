@@ -236,6 +236,23 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
         display_name: "Rina",
       },
     });
+
+    const prevDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    try {
+      const noDbRes = await handleGetSession(
+        new Request("http://localhost/api/auth/session"),
+      );
+      expect(noDbRes.status).toBe(200);
+      await expect(noDbRes.json()).resolves.toEqual({
+        authenticated: false,
+        user: null,
+      });
+    } finally {
+      if (prevDbUrl !== undefined) {
+        process.env.DATABASE_URL = prevDbUrl;
+      }
+    }
   });
 
   it("POST /api/auth/login sets HTTP-only cookie and maps bad credentials to 401", async () => {

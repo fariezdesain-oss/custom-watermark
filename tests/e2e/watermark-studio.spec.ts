@@ -103,15 +103,28 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
   test("Sakuga Toggle tema + ikon matahari/bulan tersinkronisasi di localStorage tanpa flicker saat reload", async ({
     page,
   }) => {
+    const serverErrors: string[] = [];
+    page.on("response", (res) => {
+      if (res.status() >= 500) {
+        serverErrors.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
     await page.goto("/");
     await page.waitForFunction(() =>
       Boolean(window.customElements.get("sakuga-toggle")),
     );
 
+    const sessionResPromise = page.waitForResponse((res) =>
+      res.url().includes("/api/auth/session"),
+    );
     const toggleSwitch = page
       .getByRole("switch", { name: /Ganti tema/i })
       .first();
     await toggleSwitch.click();
+    const sessionRes = await sessionResPromise;
+    expect(sessionRes.status()).toBe(200);
+    expect(serverErrors).toEqual([]);
 
     await page.waitForFunction(
       () => window.localStorage.getItem("wm-studio-theme") !== null,

@@ -99,7 +99,7 @@ function mapFailedAuthResponse(
  */
 export async function handleGetSession(
   request: Request,
-  authInstance: AppAuth = getAuth(),
+  authInstance?: AppAuth,
 ) {
   try {
     const session = await getAuthenticatedSession(request.headers, authInstance);
@@ -127,13 +127,14 @@ export async function handleGetSession(
  */
 export async function handleLogin(
   request: Request,
-  authInstance: AppAuth = getAuth(),
+  authInstance?: AppAuth,
 ) {
   try {
+    const resolvedAuth = authInstance ?? getAuth();
     const rawBody = await readRequestJsonOrEmpty(request);
     const parsed = loginPayloadSchema.parse(rawBody);
 
-    const authResponse = await authInstance.api.signInEmail({
+    const authResponse = await resolvedAuth.api.signInEmail({
       body: {
         email: parsed.email,
         password: parsed.password,
@@ -177,13 +178,14 @@ export async function handleLogin(
  */
 export async function handleRegister(
   request: Request,
-  authInstance: AppAuth = getAuth(),
+  authInstance?: AppAuth,
 ) {
   try {
+    const resolvedAuth = authInstance ?? getAuth();
     const rawBody = await readRequestJsonOrEmpty(request);
     const parsed = registerPayloadSchema.parse(rawBody);
 
-    const authResponse = await authInstance.api.signUpEmail({
+    const authResponse = await resolvedAuth.api.signUpEmail({
       body: {
         name: parsed.display_name,
         email: parsed.email,
@@ -229,24 +231,25 @@ export async function handleRegister(
  */
 export async function handleLogout(
   request: Request,
-  authInstance: AppAuth = getAuth(),
+  authInstance?: AppAuth,
 ) {
   try {
-    await requireAuthenticatedUser(request.headers, authInstance);
+    const resolvedAuth = authInstance ?? getAuth();
+    await requireAuthenticatedUser(request.headers, resolvedAuth);
     const rawBody = await readRequestJsonOrEmpty(request);
     const { scope } = logoutPayloadSchema.parse(rawBody);
 
     const setCookies: string[] = [];
 
     if (scope === "global") {
-      const revokeResponse = await authInstance.api.revokeSessions({
+      const revokeResponse = await resolvedAuth.api.revokeSessions({
         headers: request.headers,
         asResponse: true,
       });
       setCookies.push(...extractSetCookies(revokeResponse));
     }
 
-    const signOutResponse = await authInstance.api.signOut({
+    const signOutResponse = await resolvedAuth.api.signOut({
       headers: request.headers,
       asResponse: true,
     });

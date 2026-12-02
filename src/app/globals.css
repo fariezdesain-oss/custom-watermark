@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "lenis/dist/lenis.css";
 
 :root,
 :root[data-theme="light"] {
@@ -241,6 +242,11 @@ select:disabled {
 :focus-visible {
   outline: 3px solid var(--sk-acc);
   outline-offset: 2px;
+}
+
+.gsap-word {
+  display: inline-block;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {

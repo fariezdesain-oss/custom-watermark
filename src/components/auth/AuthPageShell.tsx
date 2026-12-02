@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Check, Moon, Sparkles, Star, Sun } from "lucide-react";
 import type { ReactNode } from "react";
+import { CelMotionCard } from "@/components/motion/CelMotionCard";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { useStudioTheme } from "@/lib/theme";
 
 export interface AuthPageShellProps {
@@ -73,13 +75,21 @@ export function AuthPageShell({
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,460px)_minmax(0,360px)] lg:justify-center">
-          <section className="cel-card p-6 sm:p-7">{children}</section>
+          <CelMotionCard as="section" immediate className="p-6 sm:p-7">
+            {children}
+          </CelMotionCard>
 
-          <aside
-            aria-label="Informasi akun dan proteksi akses"
-            className="cel-card-subtle grid gap-4 p-6"
+          <CelMotionCard
+            as="aside"
+            variant="subtle"
+            immediate
+            delay={0.08}
+            ariaLabel="Informasi akun dan proteksi akses"
+            className="grid gap-4 p-6"
           >
-            <h2 className="text-lg font-extrabold">{asideHeading}</h2>
+            <ScrollWordHeading as="h2" className="text-lg font-extrabold">
+              {asideHeading}
+            </ScrollWordHeading>
             <p className="text-sm text-[var(--vk-color-muted)]">
               {asideSummary}
             </p>
@@ -123,7 +133,7 @@ export function AuthPageShell({
             >
               {asideCtaLabel}
             </Link>
-          </aside>
+          </CelMotionCard>
         </div>
       </main>
 

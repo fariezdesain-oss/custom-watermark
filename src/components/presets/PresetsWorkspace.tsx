@@ -20,6 +20,8 @@ import {
 } from "react";
 import { CelModal } from "@/components/layout/CelModal";
 import { StudioTopbar } from "@/components/layout/StudioTopbar";
+import { CelMotionCard } from "@/components/motion/CelMotionCard";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
   SakugaButton,
   type SakugaButtonHandle,
@@ -287,12 +289,13 @@ export function PresetsWorkspace() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1
+            <ScrollWordHeading
+              as="h1"
               className="text-2xl font-extrabold"
               style={{ fontFamily: "var(--vk-font-display)" }}
             >
               Preset Watermark Saya
-            </h1>
+            </ScrollWordHeading>
             <p className="mt-1 max-w-[65ch] text-sm text-[var(--vk-color-muted)]">
               Simpan hingga {usage.max_presets} watermark custom (PNG transparan,
               JPG, WebP maks 10 MB) agar siap dipakai 1-klik di editor gambar dan
@@ -318,11 +321,10 @@ export function PresetsWorkspace() {
           <div
             data-state={feedback.type}
             role={feedback.type === "error" ? "alert" : "status"}
-            className={`mb-5 flex items-start gap-2.5 rounded-xl border-2 p-3.5 text-sm ${
-              feedback.type === "error"
+            className={`mb-5 flex items-start gap-2.5 rounded-xl border-2 p-3.5 text-sm ${feedback.type === "error"
                 ? "border-[var(--vk-color-danger)] bg-[var(--vk-color-danger)]/10 text-[var(--vk-color-danger)]"
                 : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface)]"
-            }`}
+              }`}
           >
             {feedback.type === "error" ? (
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -337,38 +339,52 @@ export function PresetsWorkspace() {
         ) : null}
 
         {loading ? (
-          <div
-            data-state="loading"
-            role="status"
-            className="cel-card-subtle flex items-center gap-3 p-6 text-sm"
+          <CelMotionCard
+            variant="subtle"
+            immediate
+            hoverStyle="none"
+            className="flex items-center gap-3 p-6 text-sm"
           >
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>Memuat koleksi preset watermark akun Anda...</span>
-          </div>
+            <span data-state="loading" role="status">
+              Memuat koleksi preset watermark akun Anda...
+            </span>
+          </CelMotionCard>
         ) : items.length === 0 ? (
-          <div
-            data-state="empty"
-            className="cel-card-subtle flex flex-col items-center gap-3 p-10 text-center"
+          <CelMotionCard
+            variant="subtle"
+            immediate
+            className="flex flex-col items-center gap-3 p-10 text-center"
           >
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] shadow-[3px_3px_0_var(--sk-soft)]">
               <FolderPlus className="h-6 w-6 text-[var(--sk-acc)]" aria-hidden="true" />
             </span>
-            <h2 className="text-lg font-extrabold">Belum ada preset watermark</h2>
-            <p className="max-w-md text-sm text-[var(--vk-color-muted)]">
+            <ScrollWordHeading as="h2" className="text-lg font-extrabold">
+              Belum ada preset watermark
+            </ScrollWordHeading>
+            <p
+              data-state="empty"
+              className="max-w-md text-sm text-[var(--vk-color-muted)]"
+            >
               Unggah logo PNG transparan, JPG, atau WebP pertama Anda agar
               langsung tersedia di Editor Gambar dan Editor Video.
             </p>
             <SakugaButton variant="primary" onClick={() => setAddOpen(true)}>
               + Unggah Preset Baru
             </SakugaButton>
-          </div>
+          </CelMotionCard>
         ) : (
           <section
             aria-label="Daftar preset watermark akun"
             className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
           >
-            {items.map((item) => (
-              <article key={item.id} className="cel-card flex flex-col gap-3 p-5">
+            {items.map((item, idx) => (
+              <CelMotionCard
+                key={item.id}
+                as="article"
+                delay={Math.min(idx, 8) * 0.05}
+                className="flex flex-col gap-3 p-5"
+              >
                 <div
                   className="flex h-32 items-center justify-center overflow-hidden rounded-xl border-2 border-[var(--vk-color-border)] p-4"
                   style={{
@@ -390,7 +406,12 @@ export function PresetsWorkspace() {
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="truncate text-base font-extrabold">{item.name}</h2>
+                  <ScrollWordHeading
+                    as="h2"
+                    className="truncate text-base font-extrabold"
+                  >
+                    {item.name}
+                  </ScrollWordHeading>
                   {item.is_default ? (
                     <span className="inline-flex items-center gap-1 rounded-full border-2 border-[var(--vk-color-border)] bg-[#FFE4F1] px-2.5 py-0.5 text-xs font-extrabold text-[#1D1A4A]">
                       <Star className="h-3 w-3 text-[#FF5FA8]" aria-hidden="true" />
@@ -448,7 +469,7 @@ export function PresetsWorkspace() {
                     <span>Hapus</span>
                   </button>
                 </div>
-              </article>
+              </CelMotionCard>
             ))}
           </section>
         )}

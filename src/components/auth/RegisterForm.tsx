@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, Check, Chrome, Loader2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
   SakugaButton,
   type SakugaButtonHandle,
@@ -159,12 +160,13 @@ export function RegisterForm({ nextPath }: RegisterFormProps) {
       asideCtaLabel="Kembali ke Halaman Masuk"
       asideBody={quotaSummaryGrid}
     >
-      <h1
+      <ScrollWordHeading
+        as="h1"
         className="text-[26px] leading-tight font-extrabold"
         style={{ fontFamily: "var(--vk-font-display)" }}
       >
         Daftar Akun Baru
-      </h1>
+      </ScrollWordHeading>
       <p className="mt-2 text-sm text-[var(--vk-color-muted)]">
         Buat akun gratis untuk mengakses editor watermark gambar dan video
         serta menyimpan preset pribadi Anda.

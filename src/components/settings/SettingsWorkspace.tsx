@@ -17,6 +17,8 @@ import {
   type FormEvent,
 } from "react";
 import { StudioTopbar } from "@/components/layout/StudioTopbar";
+import { CelMotionCard } from "@/components/motion/CelMotionCard";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
   SakugaButton,
   type SakugaButtonHandle,
@@ -248,12 +250,13 @@ export function SettingsWorkspace({
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1
+            <ScrollWordHeading
+              as="h1"
               className="text-2xl font-extrabold sm:text-3xl"
               style={{ fontFamily: "var(--vk-font-display)" }}
             >
               Pengaturan Akun &amp; Default
-            </h1>
+            </ScrollWordHeading>
             <p className="mt-1.5 max-w-2xl text-sm text-[var(--vk-color-muted)]">
               Atur parameter watermark bawaan, tema studio, instalasi PWA, serta
               kelola sesi keamanan akun Anda.
@@ -269,30 +272,29 @@ export function SettingsWorkspace({
         </div>
 
         {loading ? (
-          <div
-            data-state="loading"
-            role="status"
-            className="cel-card mb-5 flex items-center gap-3 p-5 text-sm"
+          <CelMotionCard
+            immediate
+            hoverStyle="none"
+            className="mb-5 flex items-center gap-3 p-5 text-sm"
           >
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-            <div>
+            <div data-state="loading" role="status">
               <strong>Menyinkronkan pengaturan:</strong> Memuat profil akun,
               kuota penyimpanan, dan preferensi watermark default.
             </div>
-          </div>
+          </CelMotionCard>
         ) : null}
 
         {statusState !== "idle" ? (
           <div
             data-state={statusState}
             role={statusState === "error" ? "alert" : "status"}
-            className={`mb-5 flex items-start gap-2.5 rounded-xl border-2 p-3.5 text-sm ${
-              statusState === "error"
+            className={`mb-5 flex items-start gap-2.5 rounded-xl border-2 p-3.5 text-sm ${statusState === "error"
                 ? "border-[var(--vk-color-danger)] bg-[var(--vk-color-danger)]/10 text-[var(--vk-color-danger)]"
                 : statusState === "loading"
                   ? "border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)]"
                   : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface)]"
-            }`}
+              }`}
           >
             {statusState === "error" ? (
               <AlertCircle
@@ -316,15 +318,17 @@ export function SettingsWorkspace({
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="grid gap-5">
-            <section
-              aria-label="Profil dan kuota akun"
-              className="cel-card grid gap-4 p-5"
+            <CelMotionCard
+              as="section"
+              immediate
+              ariaLabel="Profil dan kuota akun"
+              className="grid gap-4 p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-extrabold">
+                  <ScrollWordHeading as="h2" className="text-lg font-extrabold">
                     {profile.display_name || "Akun Watermark Studio"}
-                  </h2>
+                  </ScrollWordHeading>
                   <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
                     {profile.email} · Akun Terisolasi
                   </p>
@@ -361,15 +365,18 @@ export function SettingsWorkspace({
                   </p>
                 </div>
               </div>
-            </section>
+            </CelMotionCard>
 
-            <section
-              aria-label="Pengaturan default watermark"
-              className="cel-card p-5"
+            <CelMotionCard
+              as="section"
+              delay={0.05}
+              hoverStyle="glow"
+              ariaLabel="Pengaturan default watermark"
+              className="p-5"
             >
-              <h2 className="text-lg font-extrabold">
+              <ScrollWordHeading as="h2" className="text-lg font-extrabold">
                 Pengaturan Default Watermark
-              </h2>
+              </ScrollWordHeading>
               <p className="mt-1 mb-4 text-xs text-[var(--vk-color-muted)]">
                 Nilai di bawah otomatis dimuat saat Anda membuka Editor Gambar
                 atau Editor Video.
@@ -596,16 +603,21 @@ export function SettingsWorkspace({
                   </SakugaButton>
                 </div>
               </form>
-            </section>
+            </CelMotionCard>
           </div>
 
           <div className="grid gap-5">
-            <section
-              aria-label="Tema tampilan studio"
-              className="cel-card grid gap-3 p-5"
+            <CelMotionCard
+              as="section"
+              immediate
+              delay={0.06}
+              ariaLabel="Tema tampilan studio"
+              className="grid gap-3 p-5"
             >
               <div>
-                <h2 className="text-lg font-extrabold">Tema Tampilan</h2>
+                <ScrollWordHeading as="h2" className="text-lg font-extrabold">
+                  Tema Tampilan
+                </ScrollWordHeading>
                 <p className="mt-1 text-xs text-[var(--vk-color-muted)]">
                   Pilih mode kontras untuk memeriksa watermark terang maupun
                   gelap di kanvas.
@@ -630,25 +642,28 @@ export function SettingsWorkspace({
                       type="button"
                       aria-pressed={active}
                       onClick={() => void handleSelectTheme(option.id)}
-                      className={`inline-flex min-h-11 items-center justify-center rounded-xl border-2 px-2 text-center text-xs font-extrabold transition-transform ${
-                        active
+                      className={`inline-flex min-h-11 items-center justify-center rounded-xl border-2 px-2 text-center text-xs font-extrabold transition-transform ${active
                           ? "border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-ink)]"
                           : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
-                      }`}
+                        }`}
                     >
                       {option.label}
                     </button>
                   );
                 })}
               </div>
-            </section>
+            </CelMotionCard>
 
-            <section
-              aria-label="Aplikasi web progresif"
-              className="cel-card grid gap-3 p-5"
+            <CelMotionCard
+              as="section"
+              delay={0.08}
+              ariaLabel="Aplikasi web progresif"
+              className="grid gap-3 p-5"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-extrabold">Aplikasi Web &amp; PWA</h2>
+                <ScrollWordHeading as="h2" className="text-lg font-extrabold">
+                  Aplikasi Web &amp; PWA
+                </ScrollWordHeading>
                 <span className="cel-badge">Siap Offline Shell</span>
               </div>
               <p className="text-xs text-[var(--vk-color-muted)]">
@@ -671,14 +686,18 @@ export function SettingsWorkspace({
                   {pwaNotice}
                 </p>
               ) : null}
-            </section>
+            </CelMotionCard>
 
-            <section
-              aria-label="Keamanan sesi login"
-              className="cel-card grid gap-3 p-5"
+            <CelMotionCard
+              as="section"
+              delay={0.1}
+              ariaLabel="Keamanan sesi login"
+              className="grid gap-3 p-5"
             >
               <div>
-                <h2 className="text-lg font-extrabold">Keamanan Session</h2>
+                <ScrollWordHeading as="h2" className="text-lg font-extrabold">
+                  Keamanan Session
+                </ScrollWordHeading>
                 <p className="mt-1 text-xs text-[var(--vk-color-muted)]">
                   Kelola cookie sesi HTTP-only aktif untuk akun Anda di browser
                   ini atau seluruh perangkat.
@@ -712,7 +731,7 @@ export function SettingsWorkspace({
                   </span>
                 </button>
               </div>
-            </section>
+            </CelMotionCard>
           </div>
         </div>
       </main>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { SakugaSlider } from "@/components/sakuga/SakugaSlider";
 import type {
   WatermarkConfig,
@@ -10,13 +11,13 @@ const POSITION_SHORTCUTS: ReadonlyArray<{
   key: WatermarkPositionPreset;
   label: string;
 }> = [
-  { key: "top-left", label: "Kiri Atas" },
-  { key: "center", label: "Tengah" },
-  { key: "top-right", label: "Kanan Atas" },
-  { key: "bottom-left", label: "Kiri Bawah" },
-  { key: "bottom-right", label: "Kanan Bawah" },
-  { key: "custom", label: "Geser Bebas" },
-];
+    { key: "top-left", label: "Kiri Atas" },
+    { key: "center", label: "Tengah" },
+    { key: "top-right", label: "Kanan Atas" },
+    { key: "bottom-left", label: "Kiri Bawah" },
+    { key: "bottom-right", label: "Kanan Bawah" },
+    { key: "custom", label: "Geser Bebas" },
+  ];
 
 const QUICK_ROTATIONS = [0, -45, 45] as const;
 
@@ -52,7 +53,9 @@ export function WatermarkControlsPanel({
     <div className="grid gap-5">
       <div className="grid gap-2.5 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-extrabold">2. Mode Penempatan</h3>
+          <ScrollWordHeading as="h3" className="text-sm font-extrabold">
+            2. Mode Penempatan
+          </ScrollWordHeading>
           <span className="text-xs text-[var(--vk-color-muted)]">
             Single vs Tiling
           </span>
@@ -71,11 +74,10 @@ export function WatermarkControlsPanel({
                 type="button"
                 disabled={disabled}
                 onClick={() => applyAndCommit({ mode })}
-                className={`min-h-11 rounded-lg border-2 text-xs font-extrabold italic transition-colors ${
-                  active
+                className={`min-h-11 rounded-lg border-2 text-xs font-extrabold italic transition-colors ${active
                     ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_2px_0_#FF5FA8]"
                     : "border-transparent bg-transparent text-[var(--vk-color-muted)] hover:text-[var(--vk-color-text)]"
-                }`}
+                  }`}
               >
                 {mode === "single" ? "Mode Single" : "Mode Tiling"}
               </button>
@@ -99,11 +101,10 @@ export function WatermarkControlsPanel({
                   onClick={() =>
                     applyAndCommit({ positionPreset: preset.key })
                   }
-                  className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${
-                    active
+                  className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${active
                       ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
                       : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)]"
-                  }`}
+                    }`}
                 >
                   {preset.label}
                 </button>
@@ -113,9 +114,14 @@ export function WatermarkControlsPanel({
         ) : null}
       </div>
 
-      <div className="grid gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+      <div
+        data-lenis-prevent
+        className="grid gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4"
+      >
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-extrabold">3. Ukuran, Opacity &amp; Gaya</h3>
+          <ScrollWordHeading as="h3" className="text-sm font-extrabold">
+            3. Ukuran, Opacity &amp; Gaya
+          </ScrollWordHeading>
           <span className="text-xs text-[var(--vk-color-muted)]">
             Sakuga Slider
           </span>
@@ -180,11 +186,10 @@ export function WatermarkControlsPanel({
                 type="button"
                 disabled={disabled}
                 onClick={() => applyAndCommit({ rotationDeg: deg })}
-                className={`cel-mono min-h-11 rounded-lg border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${
-                  config.rotationDeg === deg
+                className={`cel-mono min-h-11 rounded-lg border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${config.rotationDeg === deg
                     ? "bg-[#1D1A4A] text-white"
                     : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
-                }`}
+                  }`}
               >
                 {deg > 0 ? `+${deg}` : deg} deg
               </button>

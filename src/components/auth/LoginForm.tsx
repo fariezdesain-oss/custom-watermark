@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, Chrome, Loader2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
   SakugaButton,
   type SakugaButtonHandle,
@@ -109,12 +110,13 @@ export function LoginForm({ nextPath, redirectReason }: LoginFormProps) {
       asideCtaHref={`/register?next=${encodeURIComponent(nextPath)}`}
       asideCtaLabel="Buat Akun Gratis Sekarang"
     >
-      <h1
+      <ScrollWordHeading
+        as="h1"
         className="text-[26px] leading-tight font-extrabold"
         style={{ fontFamily: "var(--vk-font-display)" }}
       >
         Masuk ke Watermark Studio
-      </h1>
+      </ScrollWordHeading>
       <p className="mt-2 text-sm text-[var(--vk-color-muted)]">
         Gunakan akun Anda untuk membuka editor watermark gambar dan video,
         preset tersimpan, serta riwayat hasil.

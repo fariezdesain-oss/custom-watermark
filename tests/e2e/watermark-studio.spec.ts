@@ -29,10 +29,25 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     await expect(page.getByText(/mode tamu/i)).toHaveCount(0);
     await expect(page.locator('a[href*="guest=1"]')).toHaveCount(0);
 
-    // Wait for custom element definition from /button.js
+    // Wait for custom element definition from /button.js & GSAP/Lenis setup
     await page.waitForFunction(
-      () => Boolean(window.customElements.get("sakuga-button")),
+      () =>
+        Boolean(window.customElements.get("sakuga-button")) &&
+        document.querySelectorAll(".gsap-word").length > 0 &&
+        document.documentElement.classList.contains("lenis"),
     );
+
+    // Scroll down to verify ScrollTrigger word reveal & Motion card visibility
+    await page.evaluate(() => window.scrollTo(0, 750));
+    await page.waitForFunction(() => {
+      const h2Words = Array.from(
+        document.querySelectorAll("#alur-kerja h2 .gsap-word"),
+      );
+      return (
+        h2Words.length > 0 &&
+        h2Words.every((w) => getComputedStyle(w).opacity === "1")
+      );
+    });
 
     // Click primary CTA "Mulai" -> unauthenticated user must land on /login
     const mulaiBtn = page.locator("sakuga-button", { hasText: "Mulai" }).first();

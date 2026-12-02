@@ -11,6 +11,8 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
+import { CelMotionCard } from "@/components/motion/CelMotionCard";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { SakugaButton } from "@/components/sakuga/SakugaButton";
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, RESULT_RETENTION_DAYS, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
 import { useStudioTheme } from "@/lib/theme";
@@ -141,12 +143,13 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
         <section className="border-b-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)]/80 py-10 sm:py-14">
           <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 sm:px-6 lg:grid-cols-[1.05fr_0.95fr]">
             <div>
-              <h1
+              <ScrollWordHeading
+                as="h1"
                 className="max-w-[18ch] text-[clamp(2rem,4vw,2.75rem)] leading-[1.12] font-extrabold tracking-tight"
                 style={{ fontFamily: "var(--vk-font-display)" }}
               >
                 Pasang watermark custom gambar dan video langsung di browser
-              </h1>
+              </ScrollWordHeading>
 
               <p className="mt-4 max-w-[56ch] text-base leading-relaxed text-[var(--vk-color-muted)]">
                 Unggah logo atau tanda tangan PNG transparan milik Anda sendiri,
@@ -194,8 +197,11 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
               </div>
             </div>
 
-            <div
-              aria-label="Pratinjau antarmuka editor anime"
+            <CelMotionCard
+              variant="none"
+              immediate
+              hoverStyle="lift"
+              ariaLabel="Pratinjau antarmuka editor anime"
               className="overflow-hidden rounded-2xl border-[3px] border-[#1D1A4A] bg-[#1D1A4A] text-[#FFF8F3] shadow-[7px_8px_0_#FF5FA8]"
             >
               <div className="flex items-center justify-between gap-3 border-b-2 border-[#35306E] bg-[#262259] px-4 py-3 text-xs">
@@ -267,7 +273,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                   </div>
                 </div>
               </div>
-            </div>
+            </CelMotionCard>
           </div>
         </section>
 
@@ -275,9 +281,12 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-extrabold">
+                <ScrollWordHeading
+                  as="h2"
+                  className="text-2xl font-extrabold"
+                >
                   Alur kerja empat langkah yang ringkas
-                </h2>
+                </ScrollWordHeading>
                 <p className="mt-1.5 max-w-[65ch] text-sm text-[var(--vk-color-muted)]">
                   Masuk ke akun Anda untuk membuka editor gambar dan video,
                   menyimpan preset logo, serta mengakses riwayat hasil.
@@ -292,16 +301,27 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {WORKFLOW_STEPS.map((step) => (
-                <article key={step.num} className="cel-card p-5">
+              {WORKFLOW_STEPS.map((step, index) => (
+                <CelMotionCard
+                  key={step.num}
+                  as="article"
+                  delay={index * 0.06}
+                  className="p-5"
+                >
                   <span className="cel-mono mb-3 inline-flex h-8 w-8 items-center justify-center rounded-lg border-2 border-[var(--vk-color-border)] bg-[#FFE4F1] text-xs font-extrabold text-[#1D1A4A] shadow-[2px_2px_0_#FF5FA8]">
                     {step.num}
                   </span>
-                  <h3 className="text-base font-extrabold">{step.title}</h3>
+                  <ScrollWordHeading
+                    as="h3"
+                    className="text-base font-extrabold"
+                    delay={index * 0.04}
+                  >
+                    {step.title}
+                  </ScrollWordHeading>
                   <p className="mt-2 text-sm text-[var(--vk-color-muted)]">
                     {step.desc}
                   </p>
-                </article>
+                </CelMotionCard>
               ))}
             </div>
           </div>
@@ -309,10 +329,10 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
 
         <section id="spesifikasi" className="pb-14 pt-3">
           <div className="mx-auto grid max-w-6xl items-start gap-6 px-4 sm:px-6 lg:grid-cols-2">
-            <div className="cel-card p-6">
-              <h2 className="mb-4 text-2xl font-extrabold">
+            <CelMotionCard className="p-6">
+              <ScrollWordHeading as="h2" className="mb-4 text-2xl font-extrabold">
                 Dirancang untuk browser PC dan HP Android
-              </h2>
+              </ScrollWordHeading>
               <ul className="grid gap-4">
                 {CAPABILITIES.map((cap) => {
                   const Icon = cap.icon;
@@ -339,12 +359,12 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                   );
                 })}
               </ul>
-            </div>
+            </CelMotionCard>
 
-            <div className="cel-card-subtle p-6">
-              <h2 className="text-2xl font-extrabold">
+            <CelMotionCard variant="subtle" delay={0.08} className="p-6">
+              <ScrollWordHeading as="h2" className="text-2xl font-extrabold">
                 Gratis 100% tanpa watermark iklan
-              </h2>
+              </ScrollWordHeading>
               <p className="mt-2 mb-5 text-sm text-[var(--vk-color-muted)]">
                 Setiap akun mendapatkan ruang penyimpanan privat terisolasi
                 untuk preset dan riwayat hasil dengan batas kuota yang
@@ -384,7 +404,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                   Buat Akun Baru
                 </SakugaButton>
               </div>
-            </div>
+            </CelMotionCard>
           </div>
         </section>
       </main>

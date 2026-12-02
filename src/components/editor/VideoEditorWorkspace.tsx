@@ -16,6 +16,8 @@ import {
   type ChangeEvent,
 } from "react";
 import { StudioTopbar } from "@/components/layout/StudioTopbar";
+import { CelMotionCard } from "@/components/motion/CelMotionCard";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
   SakugaButton,
   type SakugaButtonHandle,
@@ -448,12 +450,13 @@ export function VideoEditorWorkspace({
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1
+            <ScrollWordHeading
+              as="h1"
               className="text-2xl font-extrabold"
               style={{ fontFamily: "var(--vk-font-display)" }}
             >
               Editor Watermark Video
-            </h1>
+            </ScrollWordHeading>
             <p className="mt-1 text-sm text-[var(--vk-color-muted)]">
               Menempelkan watermark di seluruh durasi video menjadi MP4 langsung
               di browser memakai FFmpeg.wasm tertanam (/vendor/ffmpeg/).
@@ -500,7 +503,7 @@ export function VideoEditorWorkspace({
               onPickMediaClick={() => videoInputRef.current?.click()}
             />
 
-            <div className="cel-card grid gap-3 p-4">
+            <CelMotionCard immediate className="grid gap-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="cel-badge">
                   Durasi Penuh 00:00 s.d. {formatDuration(durationSec)}
@@ -573,7 +576,7 @@ export function VideoEditorWorkspace({
                   </Link>
                 </div>
               </div>
-            </div>
+            </CelMotionCard>
 
             {statusState === "error" ? (
               <div
@@ -611,15 +614,18 @@ export function VideoEditorWorkspace({
             ) : null}
           </div>
 
-          <aside
-            aria-label="Panel kontrol watermark video"
-            className="cel-card grid gap-5 p-5"
+          <CelMotionCard
+            as="aside"
+            immediate
+            hoverStyle="glow"
+            ariaLabel="Panel kontrol watermark video"
+            className="grid gap-5 p-5"
           >
             <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-extrabold">
+                <ScrollWordHeading as="h2" className="text-sm font-extrabold">
                   1. Video &amp; Watermark Custom
-                </h2>
+                </ScrollWordHeading>
                 <span className="cel-mono text-xs text-[var(--vk-color-muted)]">
                   MP4 / WebM / MOV
                 </span>
@@ -687,7 +693,9 @@ export function VideoEditorWorkspace({
             />
 
             <div className="grid gap-3">
-              <h3 className="text-sm font-extrabold">4. Export Video MP4</h3>
+              <ScrollWordHeading as="h3" className="text-sm font-extrabold">
+                4. Export Video MP4
+              </ScrollWordHeading>
               <p className="text-xs text-[var(--vk-color-muted)]">
                 Batas simpan ke akun maksimal 100 MB per file hasil di bucket
                 privat R2/B2. Unduh lokal tetap tersedia untuk ukuran berapa
@@ -704,7 +712,7 @@ export function VideoEditorWorkspace({
                 {isRendering ? "Merender Video MP4..." : "Export Video MP4"}
               </SakugaButton>
             </div>
-          </aside>
+          </CelMotionCard>
         </div>
       </main>
     </div>

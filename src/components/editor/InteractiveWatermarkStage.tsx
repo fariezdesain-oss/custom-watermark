@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCcw, ZoomIn, ZoomOut, ImagePlus } from "lucide-react";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
   useMemo,
   useRef,
@@ -284,6 +285,7 @@ export function InteractiveWatermarkStage({
       </div>
 
       <div
+        data-lenis-prevent
         className="relative flex min-h-[340px] items-center justify-center overflow-auto rounded-2xl border-[3px] border-[#1D1A4A] p-4 shadow-[7px_8px_0_#FF5FA8] sm:min-h-[440px] sm:p-6"
         style={{
           backgroundColor: "#1D1A4A",
@@ -301,9 +303,12 @@ export function InteractiveWatermarkStage({
             <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[#FF5FA8] bg-[#1D1A4A] text-[#FF5FA8]">
               <ImagePlus className="h-6 w-6" aria-hidden="true" />
             </span>
-            <h2 className="text-base font-extrabold text-white">
+            <ScrollWordHeading
+              as="h2"
+              className="text-base font-extrabold text-white"
+            >
               {emptyTitle}
-            </h2>
+            </ScrollWordHeading>
             <p className="text-sm text-[#C9C3E6]">{emptyDescription}</p>
             {onPickMediaClick ? (
               <button

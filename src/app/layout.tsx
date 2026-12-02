@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { SmoothScrollProvider } from "@/components/motion/SmoothScrollProvider";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import {
   THEME_INIT_SCRIPT,
@@ -65,8 +66,10 @@ export default function RootLayout({
       </head>
       <body className="anime-halftone-bg min-h-screen antialiased">
         <ThemeProvider>
-          <PwaRegistrar />
-          {children}
+          <SmoothScrollProvider>
+            <PwaRegistrar />
+            {children}
+          </SmoothScrollProvider>
         </ThemeProvider>
         {/* Plain script tags (non-module) as required by Sakuga VFX */}
         <script src="/button.js" defer />

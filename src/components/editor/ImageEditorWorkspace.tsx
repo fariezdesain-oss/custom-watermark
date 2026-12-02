@@ -17,6 +17,8 @@ import {
   type DragEvent,
 } from "react";
 import { StudioTopbar } from "@/components/layout/StudioTopbar";
+import { CelMotionCard } from "@/components/motion/CelMotionCard";
+import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
   SakugaButton,
   type SakugaButtonHandle,
@@ -394,12 +396,13 @@ export function ImageEditorWorkspace({
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1
+            <ScrollWordHeading
+              as="h1"
               className="text-2xl font-extrabold"
               style={{ fontFamily: "var(--vk-font-display)" }}
             >
               Editor Watermark Gambar
-            </h1>
+            </ScrollWordHeading>
             <p className="mt-1 text-sm text-[var(--vk-color-muted)]">
               Proses 100% lokal di browser memakai Canvas API (maks 100 MB per
               gambar). Geser dan ubah ukuran watermark langsung di kanvas.
@@ -505,15 +508,18 @@ export function ImageEditorWorkspace({
             </div>
           </div>
 
-          <aside
-            aria-label="Panel kontrol watermark"
-            className="cel-card grid gap-5 p-5"
+          <CelMotionCard
+            as="aside"
+            immediate
+            hoverStyle="glow"
+            ariaLabel="Panel kontrol watermark"
+            className="grid gap-5 p-5"
           >
             <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-extrabold">
+                <ScrollWordHeading as="h2" className="text-sm font-extrabold">
                   1. Media &amp; Watermark Custom
-                </h2>
+                </ScrollWordHeading>
                 <span className="cel-mono text-xs text-[var(--vk-color-muted)]">
                   PNG / JPG / WebP
                 </span>
@@ -581,9 +587,9 @@ export function ImageEditorWorkspace({
             />
 
             <div className="grid gap-3">
-              <h3 className="text-sm font-extrabold">
+              <ScrollWordHeading as="h3" className="text-sm font-extrabold">
                 4. Export &amp; Simpan Hasil
-              </h3>
+              </ScrollWordHeading>
 
               <div className="grid gap-1.5">
                 <label htmlFor="export-format" className="text-xs font-bold">
@@ -642,7 +648,7 @@ export function ImageEditorWorkspace({
                 Lihat Riwayat Hasil Tersimpan
               </Link>
             </div>
-          </aside>
+          </CelMotionCard>
         </div>
       </main>
     </div>

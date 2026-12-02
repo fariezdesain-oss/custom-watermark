@@ -48,6 +48,7 @@
   --sk-knob-sun-opacity: 1;
   --sk-knob-moon-opacity: 0;
   --kumo-bg-image: url("/images/kumo-papercut-light.jpg");
+  --kumo-opacity: 0.42;
 }
 
 :root[data-theme="dark"] {
@@ -84,6 +85,7 @@
   --sk-knob-sun-opacity: 0;
   --sk-knob-moon-opacity: 1;
   --kumo-bg-image: url("/images/kumo-papercut-dark.jpg");
+  --kumo-opacity: 0.34;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -107,6 +109,7 @@
     --sk-knob-sun-opacity: 0;
     --sk-knob-moon-opacity: 1;
     --kumo-bg-image: url("/images/kumo-papercut-dark.jpg");
+    --kumo-opacity: 0.34;
   }
 }
 
@@ -153,43 +156,45 @@ h4 {
 
 .kumo-corner {
   position: absolute;
-  width: clamp(195px, 50vw, 760px);
-  height: clamp(136px, 29vw, 430px);
+  width: clamp(180px, 44vw, 680px);
+  height: clamp(120px, 25vw, 375px);
   background-image: var(--kumo-bg-image);
   background-repeat: no-repeat;
   background-size: 204% auto;
+  opacity: var(--kumo-opacity, 0.42);
+  transition: opacity 220ms ease;
 }
 
 .kumo-corner-tl {
   top: 44px;
   left: 0;
   background-position: 0% 0%;
-  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 0% 0%, #000 58%, transparent 98%);
-  mask-image: radial-gradient(ellipse 96% 96% at 0% 0%, #000 58%, transparent 98%);
+  -webkit-mask-image: radial-gradient(ellipse 94% 94% at 0% 0%, #000 38%, transparent 94%);
+  mask-image: radial-gradient(ellipse 94% 94% at 0% 0%, #000 38%, transparent 94%);
 }
 
 .kumo-corner-tr {
   top: 44px;
   right: 0;
   background-position: 100% 0%;
-  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 100% 0%, #000 58%, transparent 98%);
-  mask-image: radial-gradient(ellipse 96% 96% at 100% 0%, #000 58%, transparent 98%);
+  -webkit-mask-image: radial-gradient(ellipse 94% 94% at 100% 0%, #000 38%, transparent 94%);
+  mask-image: radial-gradient(ellipse 94% 94% at 100% 0%, #000 38%, transparent 94%);
 }
 
 .kumo-corner-bl {
   bottom: 0;
   left: 0;
   background-position: 0% 100%;
-  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 0% 100%, #000 58%, transparent 98%);
-  mask-image: radial-gradient(ellipse 96% 96% at 0% 100%, #000 58%, transparent 98%);
+  -webkit-mask-image: radial-gradient(ellipse 94% 94% at 0% 100%, #000 38%, transparent 94%);
+  mask-image: radial-gradient(ellipse 94% 94% at 0% 100%, #000 38%, transparent 94%);
 }
 
 .kumo-corner-br {
   bottom: 0;
   right: 0;
   background-position: 100% 100%;
-  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 100% 100%, #000 58%, transparent 98%);
-  mask-image: radial-gradient(ellipse 96% 96% at 100% 100%, #000 58%, transparent 98%);
+  -webkit-mask-image: radial-gradient(ellipse 94% 94% at 100% 100%, #000 38%, transparent 94%);
+  mask-image: radial-gradient(ellipse 94% 94% at 100% 100%, #000 38%, transparent 94%);
 }
 
 .cel-card {

@@ -438,7 +438,7 @@ export function VideoEditorWorkspace({
         rightSlot={
           <Link
             href="/history"
-            className="inline-flex min-h-10 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+            className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
           >
             <span className="cel-mono">{quotaLabel}</span>
           </Link>

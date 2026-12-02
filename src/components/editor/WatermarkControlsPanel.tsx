@@ -180,7 +180,7 @@ export function WatermarkControlsPanel({
                 type="button"
                 disabled={disabled}
                 onClick={() => applyAndCommit({ rotationDeg: deg })}
-                className={`cel-mono min-h-9 rounded-lg border-2 border-[var(--vk-color-border)] px-2.5 text-xs font-bold ${
+                className={`cel-mono min-h-11 rounded-lg border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${
                   config.rotationDeg === deg
                     ? "bg-[#1D1A4A] text-white"
                     : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"

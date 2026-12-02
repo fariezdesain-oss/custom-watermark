@@ -564,7 +564,7 @@ export function SettingsWorkspace({
                   </div>
                 </div>
 
-                <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-xs font-semibold">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-xs font-semibold">
                   <input
                     id="def-autosave"
                     type="checkbox"
@@ -620,7 +620,7 @@ export function SettingsWorkspace({
                   [
                     { id: "light", label: "Terang" },
                     { id: "dark", label: "Gelap" },
-                    { id: "system", label: "Sistem" },
+                    { id: "system", label: "Ikuti Sistem" },
                   ] as const
                 ).map((option) => {
                   const active = theme === option.id;
@@ -630,7 +630,7 @@ export function SettingsWorkspace({
                       type="button"
                       aria-pressed={active}
                       onClick={() => void handleSelectTheme(option.id)}
-                      className={`inline-flex min-h-11 items-center justify-center rounded-xl border-2 text-xs font-extrabold transition-transform ${
+                      className={`inline-flex min-h-11 items-center justify-center rounded-xl border-2 px-2 text-center text-xs font-extrabold transition-transform ${
                         active
                           ? "border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-ink)]"
                           : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"

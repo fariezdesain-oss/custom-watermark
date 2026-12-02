@@ -68,7 +68,7 @@ export function StudioTopbar({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex min-h-10 items-center rounded-xl border-2 px-3 py-1.5 text-sm font-bold no-underline transition-colors ${
+                className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 py-1.5 text-sm font-bold no-underline transition-colors ${
                   active
                     ? "border-[var(--vk-color-border)] bg-[var(--vk-color-accent)] text-[var(--vk-color-primary-contrast)] shadow-[2px_3px_0_var(--sk-soft)]"
                     : "border-transparent text-[var(--vk-color-muted)] hover:border-[var(--vk-color-border)] hover:bg-[var(--vk-color-surface-alt)] hover:text-[var(--vk-color-text)]"

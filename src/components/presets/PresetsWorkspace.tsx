@@ -409,13 +409,13 @@ export function PresetsWorkspace() {
                 <div className="mt-auto flex flex-wrap gap-2 border-t-2 border-[var(--vk-color-border)]/15 pt-3">
                   <Link
                     href={`/editor?preset=${item.id}`}
-                    className="inline-flex min-h-9 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 text-xs font-extrabold text-[#1D1A4A] no-underline"
+                    className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 text-xs font-extrabold text-[#1D1A4A] no-underline"
                   >
                     Pakai di Editor
                   </Link>
                   <Link
                     href={`/editor/video?preset=${item.id}`}
-                    className="inline-flex min-h-9 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline"
+                    className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline"
                   >
                     Video
                   </Link>
@@ -423,7 +423,7 @@ export function PresetsWorkspace() {
                     <button
                       type="button"
                       onClick={() => void handleSetDefault(item)}
-                      className="inline-flex min-h-9 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-bold"
+                      className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-bold"
                     >
                       Jadikan Default
                     </button>
@@ -434,7 +434,7 @@ export function PresetsWorkspace() {
                       setRenameTarget(item);
                       setRenameValue(item.name);
                     }}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-bold"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Ubah</span>
@@ -442,7 +442,7 @@ export function PresetsWorkspace() {
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(item)}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-bold text-[var(--vk-color-danger)]"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-danger)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Hapus</span>

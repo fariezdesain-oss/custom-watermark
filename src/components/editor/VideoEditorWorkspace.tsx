@@ -126,7 +126,6 @@ export function VideoEditorWorkspace({
   const watermarkInputRef = useRef<HTMLInputElement | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
   const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
-  const saveBtnRef = useRef<SakugaButtonHandle | null>(null);
   const [savingToAccount, setSavingToAccount] = useState(false);
 
   const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
@@ -314,7 +313,6 @@ export function VideoEditorWorkspace({
     setStatusMessage("Mengunggah video MP4 & thumbnail WebP ke akun...");
     try {
       await saveVideoBlobToAccount(renderedVideoBlob, videoFile);
-      saveBtnRef.current?.done(1.8);
       setStatusState("success");
       setStatusMessage(
         "Video MP4 tersimpan di Riwayat Akun (masa simpan 30 hari).",
@@ -367,7 +365,6 @@ export function VideoEditorWorkspace({
       if (autoSaveResults) {
         try {
           await saveVideoBlobToAccount(rendered.outputBlob, videoFile);
-          saveBtnRef.current?.done(1.8);
           setStatusState("success");
           setStatusMessage(
             `Export MP4 selesai (${formatMb(rendered.outputBlob.size)}) dan tersimpan ke Riwayat Akun. Klik Download MP4 untuk unduh lokal.`,
@@ -560,14 +557,14 @@ export function VideoEditorWorkspace({
                   >
                     Download MP4
                   </button>
-                  <SakugaButton
-                    ref={saveBtnRef}
-                    variant="secondary"
+                  <button
+                    type="button"
                     disabled={!renderedVideoBlob || savingToAccount || isRendering}
                     onClick={handleSaveVideoToAccount}
+                    className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-transform hover:-translate-y-0.5 disabled:opacity-45 disabled:hover:translate-y-0"
                   >
                     {savingToAccount ? "Menyimpan..." : "Simpan ke Akun"}
-                  </SakugaButton>
+                  </button>
                   <Link
                     href="/history"
                     className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline"

@@ -21,13 +21,15 @@ export function useStudioTheme(initialTheme?: AppTheme) {
   const [fallbackTheme, setFallbackTheme] = useState<AppTheme>(
     initialTheme ?? "system",
   );
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
     if (ctx) return;
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
       if (isAppTheme(saved)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setFallbackTheme(saved);
         applyThemeToDocument(saved, { persistStorage: false });
         return;
@@ -66,7 +68,9 @@ export function useStudioTheme(initialTheme?: AppTheme) {
     theme: ctx ? ctx.theme : fallbackTheme,
     resolvedTheme: ctx
       ? ctx.resolvedTheme
-      : resolveEffectiveTheme(fallbackTheme),
+      : mounted
+        ? resolveEffectiveTheme(fallbackTheme)
+        : "light",
     setTheme: setLocalTheme,
     toggleLightDark,
   };

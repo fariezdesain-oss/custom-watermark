@@ -45,6 +45,8 @@
   --sk-tick: var(--sk-ink);
   --sk-fill: var(--sk-acc);
   --sk-on-pri: #1D1A4A;
+  --sk-sun-color: #FF5FA8;
+  --sk-moon-color: #524B69;
 }
 
 :root[data-theme="dark"] {
@@ -78,6 +80,8 @@
   --sk-tick: #FFF8F3;
   --sk-fill: #FF5FA8;
   --sk-on-pri: #1D1A4A;
+  --sk-sun-color: #C9C3E6;
+  --sk-moon-color: #8F8DF7;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -98,6 +102,8 @@
     --sk-btn-line: #8F8DF7;
     --sk-alt-line: #8F8DF7;
     --sk-tick: #FFF8F3;
+    --sk-sun-color: #C9C3E6;
+    --sk-moon-color: #8F8DF7;
   }
 }
 

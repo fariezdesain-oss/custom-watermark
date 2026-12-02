@@ -1,7 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStudioTheme, type AppTheme } from "@/lib/theme";
 import type { SakugaToggleElement } from "@/types/sakuga";
 
@@ -85,10 +85,19 @@ export function SakugaThemeToggle({
   onThemeSelected,
 }: SakugaThemeToggleProps) {
   const { resolvedTheme, setTheme } = useStudioTheme();
-  const isDark = themeOverride
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
+
+  const rawIsDark = themeOverride
     ? themeOverride === "dark" ||
       (themeOverride === "system" && resolvedTheme === "dark")
     : resolvedTheme === "dark";
+  // Keep SSR and initial hydration identical even under async Server Component streaming.
+  const effectiveIsDark = mounted ? rawIsDark : false;
 
   const applyMode = (nextMode: "light" | "dark") => {
     if (onThemeSelected) {
@@ -109,9 +118,9 @@ export function SakugaThemeToggle({
           type="button"
           onClick={() => applyMode("light")}
           aria-label="Aktifkan mode terang"
-          aria-pressed={!isDark}
+          aria-pressed={!effectiveIsDark}
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold transition-colors ${
-            !isDark
+            !effectiveIsDark
               ? "border-[var(--vk-color-border)] bg-[#FFE4F1] text-[#1D1A4A] shadow-[2px_3px_0_var(--sk-acc)]"
               : "border-transparent text-[var(--vk-color-muted)]"
           }`}
@@ -121,7 +130,7 @@ export function SakugaThemeToggle({
         </button>
 
         <SakugaToggle
-          checked={isDark}
+          checked={effectiveIsDark}
           label="Ganti tema gelap atau terang"
           name="themeDark"
           onChange={(nextChecked) => applyMode(nextChecked ? "dark" : "light")}
@@ -131,9 +140,9 @@ export function SakugaThemeToggle({
           type="button"
           onClick={() => applyMode("dark")}
           aria-label="Aktifkan mode gelap"
-          aria-pressed={isDark}
+          aria-pressed={effectiveIsDark}
           className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-extrabold transition-colors ${
-            isDark
+            effectiveIsDark
               ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_3px_0_var(--sk-pri)]"
               : "border-transparent text-[var(--vk-color-muted)]"
           }`}
@@ -148,14 +157,12 @@ export function SakugaThemeToggle({
   return (
     <div className="inline-flex min-h-11 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-2 shadow-[2px_3px_0_var(--sk-soft)]">
       <Sun
-        className={`h-4 w-4 shrink-0 transition-colors ${
-          !isDark ? "text-[#FF5FA8]" : "text-[var(--vk-color-muted)]"
-        }`}
+        className="h-4 w-4 shrink-0 text-[var(--sk-sun-color)] transition-colors"
         aria-hidden="true"
       />
       <div className="inline-flex h-11 w-[74px] items-center justify-center overflow-visible">
         <SakugaToggle
-          checked={isDark}
+          checked={effectiveIsDark}
           label="Ganti tema gelap atau terang"
           name="themeDark"
           compact
@@ -163,9 +170,7 @@ export function SakugaThemeToggle({
         />
       </div>
       <Moon
-        className={`h-4 w-4 shrink-0 transition-colors ${
-          isDark ? "text-[#8F8DF7]" : "text-[var(--vk-color-muted)]"
-        }`}
+        className="h-4 w-4 shrink-0 text-[var(--sk-moon-color)] transition-colors"
         aria-hidden="true"
       />
     </div>

@@ -421,4 +421,46 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     expect(exportSizes.jpg).toBeGreaterThan(100);
     expect(exportSizes.webp).toBeGreaterThan(100);
   });
+
+  test("Zero hydration mismatch pada /, /login, /register saat dark mode OS & localStorage aktif", async ({
+    page,
+  }) => {
+    const hydrationErrors: string[] = [];
+    page.on("pageerror", (err) => {
+      hydrationErrors.push(err.message);
+    });
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && /hydrat|did not match/i.test(msg.text())) {
+        hydrationErrors.push(msg.text());
+      }
+    });
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("wm-studio-theme", "dark");
+    });
+
+    for (const route of ["/", "/login", "/register"]) {
+      await page.goto(route);
+      await page.waitForFunction(() => {
+        const el = document.querySelector("sakuga-toggle") as
+          | (HTMLElement & { checked?: boolean })
+          | null;
+        return (
+          Boolean(window.customElements.get("sakuga-toggle")) &&
+          document.documentElement.dataset.theme === "dark" &&
+          Boolean(el?.checked)
+        );
+      });
+    }
+
+    // Flip sakuga-toggle on /login and confirm theme updates to light
+    await page.goto("/login");
+    await page.locator("sakuga-toggle").first().click();
+    await page.waitForFunction(
+      () => document.documentElement.dataset.theme === "light",
+    );
+
+    expect(hydrationErrors).toEqual([]);
+  });
 });

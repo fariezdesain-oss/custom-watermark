@@ -66,10 +66,19 @@ describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
         .valid,
     ).toBe(false);
 
-    const advisory = evaluateVideoAdvisory({
-      sizeBytes: 120 * 1024 * 1024,
-      durationSeconds: 240,
+    const comfortableVideo = evaluateVideoAdvisory({
+      sizeBytes: 250 * 1024 * 1024,
+      durationSeconds: 300,
       width: 3840,
+      height: 2160,
+    });
+    expect(comfortableVideo.hasWarning).toBe(false);
+    expect(comfortableVideo.warnings).toHaveLength(0);
+
+    const advisory = evaluateVideoAdvisory({
+      sizeBytes: 550 * 1024 * 1024,
+      durationSeconds: 720,
+      width: 4096,
       height: 2160,
     });
     expect(advisory.hasWarning).toBe(true);

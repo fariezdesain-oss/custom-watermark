@@ -485,7 +485,7 @@ export function VideoEditorWorkspace({
                 <strong>Peringatan performa perangkat (opsional):</strong>{" "}
                 {advisoryWarnings.length > 0
                   ? advisoryWarnings.join(" ")
-                  : "Video beresolusi 4K, berukuran di atas 100 MB, atau berdurasi di atas 3 menit memakan RAM dan waktu proses lebih lama di perangkat standar. Anda tetap dapat melanjutkan ekspor."}
+                  : "Video beresolusi di atas 4K, berukuran di atas 500 MB, atau berdurasi di atas 10 menit memakan RAM dan waktu proses lebih lama di perangkat standar. Anda tetap bebas memproses dan mengunduh ekspor lokal tanpa batas ukuran keras."}
               </div>
             </div>
 

@@ -7,9 +7,9 @@ export const FFMPEG_CORE_PATH = "/vendor/ffmpeg/ffmpeg-core.js";
 export const FFMPEG_WASM_PATH = "/vendor/ffmpeg/ffmpeg-core.wasm";
 export const FFMPEG_VENDOR_CACHE_NAME = "wm-studio-ffmpeg-vendor-v1";
 
-export const VIDEO_SOFT_LIMIT_BYTES = 100 * 1024 * 1024;
-export const VIDEO_SOFT_LIMIT_SECONDS = 180;
-export const VIDEO_SOFT_LIMIT_LONG_EDGE_PX = 1920;
+export const VIDEO_SOFT_LIMIT_BYTES = 500 * 1024 * 1024;
+export const VIDEO_SOFT_LIMIT_SECONDS = 600;
+export const VIDEO_SOFT_LIMIT_LONG_EDGE_PX = 3840;
 
 export interface VideoAdvisory {
   hasWarning: boolean;
@@ -102,19 +102,19 @@ export function evaluateVideoAdvisory(meta: {
 
   if (meta.sizeBytes > VIDEO_SOFT_LIMIT_BYTES) {
     warnings.push(
-      "Ukuran video melebihi 100 MB; proses render di memori browser mungkin memerlukan waktu lebih lama.",
+      "Ukuran video melebihi 500 MB; proses render di memori browser mungkin memerlukan waktu lebih lama.",
     );
   }
   if ((meta.durationSeconds ?? 0) > VIDEO_SOFT_LIMIT_SECONDS) {
     warnings.push(
-      "Durasi video di atas 3 menit; pastikan tab browser tetap terbuka selama proses render MP4.",
+      "Durasi video di atas 10 menit; pastikan tab browser tetap terbuka selama proses render MP4.",
     );
   }
   if (
     Math.max(meta.width ?? 0, meta.height ?? 0) > VIDEO_SOFT_LIMIT_LONG_EDGE_PX
   ) {
     warnings.push(
-      "Resolusi di atas 1080p terdeteksi; perangkat mobile disarankan memakai video hingga Full HD.",
+      "Resolusi di atas 4K (lebih dari 3840px) terdeteksi; perangkat mobile disarankan memakai video hingga 4K.",
     );
   }
 

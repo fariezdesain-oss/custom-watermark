@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import {
   THEME_INIT_SCRIPT,
   ThemeProvider,
@@ -28,11 +29,20 @@ export const metadata: Metadata = {
   title: "Watermark Studio - Custom Watermark Gambar & Video",
   description:
     "Pasang watermark custom (PNG transparan, JPG, WebP) ke gambar dan video MP4 langsung di browser dengan privasi penuh.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#FF5FA8",
 };
 
 export default function RootLayout({
@@ -54,7 +64,10 @@ export default function RootLayout({
         />
       </head>
       <body className="anime-halftone-bg min-h-screen antialiased">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <PwaRegistrar />
+          {children}
+        </ThemeProvider>
         {/* Plain script tags (non-module) as required by Sakuga VFX */}
         <script src="/button.js" defer />
         <script src="/slider.js" defer />

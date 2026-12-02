@@ -2,18 +2,17 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Custom Watermark",
+    name: "Watermark Studio",
     short_name: "Watermark",
     description:
-      "Tambahkan Watermark Custom ke gambar hingga 100 MB dan video MP4 langsung di browser PC maupun HP Android tanpa instalasi.",
-    start_url: "/editor",
+      "Pasang watermark custom untuk gambar dan video MP4 langsung di browser tanpa install plugin.",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#FBF9F3",
-    theme_color: "#2BFF88",
+    background_color: "#FFF8F3",
+    theme_color: "#FF5FA8",
     lang: "id",
-    categories: ["photo", "utilities", "productivity"],
     icons: [
       {
         src: "/icons/icon-192.png",
@@ -28,24 +27,11 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "any",
       },
       {
-        src: "/icons/icon-maskable-192.png",
-        sizes: "192x192",
-        type: "image/png",
-        purpose: "maskable",
-      },
-      {
         src: "/icons/icon-maskable-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
       },
-      {
-        src: "/icons/icon.svg",
-        sizes: "any",
-        type: "image/svg+xml",
-        purpose: "any",
-      },
     ],
   };
 }
-

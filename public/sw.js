@@ -1,40 +1,48 @@
-/* Custom Watermark Service Worker — Cache-First for /vendor/ffmpeg & static, Network-Only for API/Auth/Signed URLs */
+const APP_SHELL_CACHE = "wm-studio-shell-v1";
+const FFMPEG_VENDOR_CACHE = "wm-studio-ffmpeg-v1";
+const VALID_CACHES = new Set([APP_SHELL_CACHE, FFMPEG_VENDOR_CACHE]);
 
-const STATIC_CACHE = "cw-static-v1";
-const FFMPEG_CACHE = "cw-ffmpeg-v1";
-const PAGES_CACHE = "cw-pages-v1";
-const ALL_CACHES = new Set([STATIC_CACHE, FFMPEG_CACHE, PAGES_CACHE]);
-
-const PRECACHE_ASSETS = [
-  "/manifest.webmanifest",
+const PRECACHE_URLS = [
+  "/",
+  "/button.js",
+  "/slider.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
-  "/icons/icon.svg",
+  "/icons/icon-maskable-512.png",
 ];
 
-function hasSignedQueryParams(url) {
+function isCacheFirstStaticPath(pathname) {
   return (
-    url.searchParams.has("X-Amz-Signature") ||
-    url.searchParams.has("X-Amz-Algorithm") ||
-    url.searchParams.has("token") ||
-    url.searchParams.has("sig")
+    pathname.startsWith("/vendor/ffmpeg/") ||
+    pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/icons/") ||
+    pathname === "/button.js" ||
+    pathname === "/slider.js"
   );
 }
 
-function isNetworkOnlyRequest(request, url) {
-  if (request.method !== "GET") return true;
-  if (url.origin !== self.location.origin) return true;
-  if (url.pathname.startsWith("/api/")) return true;
-  if (url.pathname.startsWith("/auth/")) return true;
-  if (hasSignedQueryParams(url)) return true;
+function isSignedOrApiUrl(url) {
+  if (url.origin !== self.location.origin) {
+    return true;
+  }
+  if (url.pathname.startsWith("/api/")) {
+    return true;
+  }
+  if (
+    url.searchParams.has("X-Amz-Signature") ||
+    url.searchParams.has("Signature") ||
+    url.searchParams.has("ttl")
+  ) {
+    return true;
+  }
   return false;
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
-      .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .open(APP_SHELL_CACHE)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
@@ -47,67 +55,67 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith("cw-") && !ALL_CACHES.has(k))
-            .map((k) => caches.delete(k)),
+            .filter((key) => !VALID_CACHES.has(key))
+            .map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
   );
 });
 
-async function cacheFirst(request, cacheName) {
+async function handleCacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) {
     return cached;
   }
   const response = await fetch(request);
-  if (response && response.ok && response.type === "basic") {
+  if (response && response.ok) {
     await cache.put(request, response.clone());
   }
   return response;
 }
 
-async function networkFirstNavigation(request) {
-  const cache = await caches.open(PAGES_CACHE);
+async function handleNetworkFirst(request) {
+  const cache = await caches.open(APP_SHELL_CACHE);
   try {
     const response = await fetch(request);
-    if (response && response.ok && response.type === "basic") {
+    if (response && response.ok) {
       await cache.put(request, response.clone());
     }
     return response;
   } catch (err) {
     const cached = await cache.match(request);
-    if (cached) return cached;
+    if (cached) {
+      return cached;
+    }
     throw err;
   }
 }
 
 self.addEventListener("fetch", (event) => {
-  const request = event.request;
-  const url = new URL(request.url);
+  const { request } = event;
+  if (request.method !== "GET") {
+    return;
+  }
 
-  // Strict Network-Only: /api/*, /auth/*, Supabase, R2/B2, and any signed URLs
-  if (isNetworkOnlyRequest(request, url)) {
+  const url = new URL(request.url);
+  if (isSignedOrApiUrl(url)) {
     return;
   }
 
   if (url.pathname.startsWith("/vendor/ffmpeg/")) {
-    event.respondWith(cacheFirst(request, FFMPEG_CACHE));
+    event.respondWith(handleCacheFirst(request, FFMPEG_VENDOR_CACHE));
     return;
   }
 
-  if (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/") ||
-    url.pathname === "/manifest.webmanifest"
-  ) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE));
+  if (isCacheFirstStaticPath(url.pathname)) {
+    event.respondWith(handleCacheFirst(request, APP_SHELL_CACHE));
     return;
   }
 
-  if (request.mode === "navigate") {
-    event.respondWith(networkFirstNavigation(request));
+  const acceptHeader = request.headers.get("accept") || "";
+  if (request.mode === "navigate" || acceptHeader.includes("text/html")) {
+    event.respondWith(handleNetworkFirst(request));
   }
 });
-

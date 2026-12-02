@@ -36,17 +36,13 @@ import {
   type WatermarkMode,
   type WatermarkPositionPreset,
 } from "@/core/domain/watermark-config";
+import { usePwaInstallPrompt } from "@/lib/pwa";
 import {
   fetchSettingsClient,
   logoutClient,
   patchSettingsClient,
 } from "@/lib/settings-client";
 import { useStudioTheme } from "@/lib/theme";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
 
 export interface SettingsWorkspaceProps {
   initialSnapshot?: ClientSettingsSnapshot | null;
@@ -89,8 +85,7 @@ export function SettingsWorkspace({
   const [loading, setLoading] = useState(!initialSnapshot);
   const [saving, setSaving] = useState(false);
   const [loggingOut, setLoggingOut] = useState<"local" | "global" | null>(null);
-  const [installPrompt, setInstallPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
+  const { isInstalled, promptInstall } = usePwaInstallPrompt();
   const [pwaNotice, setPwaNotice] = useState<string | null>(null);
 
   const [statusState, setStatusState] = useState<
@@ -100,13 +95,6 @@ export function SettingsWorkspace({
 
   useEffect(() => {
     mountedRef.current = true;
-    const handleBeforeInstall = (event: Event) => {
-      event.preventDefault();
-      if (mountedRef.current) {
-        setInstallPrompt(event as BeforeInstallPromptEvent);
-      }
-    };
-    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
 
     if (!initialSnapshot) {
       fetchSettingsClient()
@@ -134,7 +122,6 @@ export function SettingsWorkspace({
 
     return () => {
       mountedRef.current = false;
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
     };
   }, [initialSnapshot, setTheme]);
 
@@ -200,15 +187,18 @@ export function SettingsWorkspace({
   };
 
   const handleInstallPwa = async () => {
-    if (installPrompt) {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
+    if (isInstalled) {
+      setPwaNotice("Watermark Studio sudah terpasang sebagai aplikasi PWA.");
+      return;
+    }
+
+    const result = await promptInstall();
+    if (result.supported) {
       setPwaNotice(
-        choice.outcome === "accepted"
+        result.outcome === "accepted"
           ? "Instalasi PWA Watermark Studio diterima."
           : "Instalasi PWA ditunda. Anda dapat memasangnya kembali kapan saja.",
       );
-      setInstallPrompt(null);
       return;
     }
 

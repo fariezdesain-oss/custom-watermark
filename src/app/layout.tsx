@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { KumoBackdrop } from "@/components/layout/KumoBackdrop";
 import { SmoothScrollProvider } from "@/components/motion/SmoothScrollProvider";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import {
@@ -65,6 +66,7 @@ export default function RootLayout({
         />
       </head>
       <body className="anime-halftone-bg min-h-screen antialiased">
+        <KumoBackdrop />
         <ThemeProvider>
           <SmoothScrollProvider>
             <PwaRegistrar />

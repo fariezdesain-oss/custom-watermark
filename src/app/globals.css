@@ -151,16 +151,45 @@ h4 {
   background-color: transparent;
 }
 
-.anime-halftone-bg::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
+.kumo-corner {
+  position: absolute;
+  width: clamp(195px, 50vw, 760px);
+  height: clamp(136px, 29vw, 430px);
   background-image: var(--kumo-bg-image);
-  background-position: center;
   background-repeat: no-repeat;
-  background-size: cover;
+  background-size: 204% auto;
+}
+
+.kumo-corner-tl {
+  top: 44px;
+  left: 0;
+  background-position: 0% 0%;
+  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 0% 0%, #000 58%, transparent 98%);
+  mask-image: radial-gradient(ellipse 96% 96% at 0% 0%, #000 58%, transparent 98%);
+}
+
+.kumo-corner-tr {
+  top: 44px;
+  right: 0;
+  background-position: 100% 0%;
+  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 100% 0%, #000 58%, transparent 98%);
+  mask-image: radial-gradient(ellipse 96% 96% at 100% 0%, #000 58%, transparent 98%);
+}
+
+.kumo-corner-bl {
+  bottom: 0;
+  left: 0;
+  background-position: 0% 100%;
+  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 0% 100%, #000 58%, transparent 98%);
+  mask-image: radial-gradient(ellipse 96% 96% at 0% 100%, #000 58%, transparent 98%);
+}
+
+.kumo-corner-br {
+  bottom: 0;
+  right: 0;
+  background-position: 100% 100%;
+  -webkit-mask-image: radial-gradient(ellipse 96% 96% at 100% 100%, #000 58%, transparent 98%);
+  mask-image: radial-gradient(ellipse 96% 96% at 100% 100%, #000 58%, transparent 98%);
 }
 
 .cel-card {

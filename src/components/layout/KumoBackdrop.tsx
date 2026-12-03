@@ -12,6 +12,7 @@ export function KumoBackdrop() {
       <div className="kumo-corner kumo-corner-tr" />
       <div className="kumo-corner kumo-corner-bl" />
       <div className="kumo-corner kumo-corner-br" />
+      <div className="absolute inset-0 bg-[var(--vk-color-surface)]/30" />
     </div>
   );
 }

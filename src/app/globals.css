@@ -128,6 +128,15 @@
     --sk-knob-moon-opacity: 1;
     --kumo-bg-image: url("/images/kumo-papercut-dark.jpg");
     --kumo-opacity: 0.58;
+    --brand-mark-bg: #120f33;
+    --brand-mark-border: #8f8df7;
+    --brand-wordmark-gradient: linear-gradient(
+      132deg,
+      #fff8f3 42%,
+      #c9c3e6 74%,
+      #ff8cc4 96%
+    );
+    --brand-sparkle-fill: #b8b3ff;
   }
 }
 

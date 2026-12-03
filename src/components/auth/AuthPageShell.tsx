@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Sparkles, Star } from "lucide-react";
+import { Check, Star } from "lucide-react";
+import { StudioLogo } from "@/components/brand/StudioLogo";
 import type { ReactNode } from "react";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
@@ -33,17 +34,9 @@ export function AuthPageShell({
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:gap-4 sm:px-6">
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-2 text-sm font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline sm:gap-2.5 sm:text-base"
+            className="inline-flex min-h-11 items-center text-[var(--vk-color-text)] no-underline"
           >
-            <span
-              aria-hidden="true"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
-            >
-              <Sparkles className="h-4 w-4" strokeWidth={2.3} />
-            </span>
-            <span style={{ fontFamily: "var(--vk-font-display)" }}>
-              Watermark Studio
-            </span>
+            <StudioLogo compactOnMobile />
           </Link>
 
           <div className="flex items-center gap-2">

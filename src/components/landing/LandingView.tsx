@@ -7,8 +7,8 @@ import {
   Check,
   MonitorSmartphone,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
+import { StudioLogo } from "@/components/brand/StudioLogo";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { HeroMotionGraphCard } from "./HeroMotionGraphCard";
@@ -81,17 +81,9 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 py-2 sm:px-6">
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-2.5 text-base font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline"
+            className="inline-flex min-h-11 items-center text-[var(--vk-color-text)] no-underline"
           >
-            <span
-              aria-hidden="true"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
-            >
-              <Sparkles className="h-4 w-4" strokeWidth={2.3} />
-            </span>
-            <span style={{ fontFamily: "var(--vk-font-display)" }}>
-              Watermark Studio
-            </span>
+            <StudioLogo />
           </Link>
 
           <nav

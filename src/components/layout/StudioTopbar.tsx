@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Sparkles, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { StudioLogo } from "@/components/brand/StudioLogo";
 import { useState, type ReactNode } from "react";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 
@@ -43,17 +44,9 @@ export function StudioTopbar({
       <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 py-2 sm:px-6">
         <Link
           href="/"
-          className="inline-flex min-h-11 items-center gap-2.5 text-base font-extrabold tracking-tight text-[var(--vk-color-text)] no-underline"
+          className="inline-flex min-h-11 items-center text-[var(--vk-color-text)] no-underline"
         >
-          <span
-            aria-hidden="true"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] text-[var(--vk-color-primary-contrast)] shadow-[2px_3px_0_var(--sk-soft)]"
-          >
-            <Sparkles className="h-4 w-4" strokeWidth={2.4} />
-          </span>
-          <span style={{ fontFamily: "var(--vk-font-display)" }}>
-            Watermark Studio
-          </span>
+          <StudioLogo compactOnMobile />
         </Link>
 
         <nav

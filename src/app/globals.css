@@ -392,7 +392,15 @@ sakuga-slider {
   justify-content: center;
   width: 100%;
   overflow: visible;
-  --sk-progress-width: min(100%, 440px);
+  --sk-progress-width: min(100%, 420px);
+}
+
+.sakuga-progress-field-compact sakuga-progress {
+  width: 100%;
+  max-width: 100%;
+  transform: scale(0.78);
+  transform-origin: center;
+  margin-block: -14px;
 }
 
 sakuga-progress {

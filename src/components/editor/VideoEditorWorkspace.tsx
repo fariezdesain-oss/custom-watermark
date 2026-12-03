@@ -568,25 +568,48 @@ export function VideoEditorWorkspace({
                 </span>
               </div>
 
-              <div>
-                <strong className="text-sm font-extrabold">
-                  Status Render MP4 (FFmpeg.wasm Client-Side)
-                </strong>
-                <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
-                  {statusMessage}
-                </p>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <strong className="text-sm font-extrabold">
+                    Status Render MP4 (FFmpeg.wasm Client-Side)
+                  </strong>
+                  <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
+                    {statusMessage}
+                  </p>
+                </div>
+                {!isRendering && progressPercent === 0 ? (
+                  <span className="cel-mono text-sm font-extrabold">0%</span>
+                ) : null}
               </div>
 
-              <div className="pt-5 pb-1">
-                <SakugaProgress
-                  ref={progressBarRef}
-                  label="Progres render video MP4"
-                  value={progressPercent / 100}
-                  doneLabel="Selesai ✓"
-                  onDone={() => {
-                    void finalizeCompletedRender();
-                  }}
-                />
+              <div>
+                {!isRendering && progressPercent === 0 ? (
+                  <div
+                    aria-hidden="true"
+                    className="h-3 overflow-hidden rounded-full border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)]"
+                  >
+                    <div className="h-full w-0 rounded-full bg-[var(--sk-acc)]" />
+                  </div>
+                ) : null}
+
+                <div
+                  className={
+                    isRendering || progressPercent > 0
+                      ? "pt-4 pb-1"
+                      : "pointer-events-none h-0 overflow-hidden opacity-0"
+                  }
+                >
+                  <SakugaProgress
+                    ref={progressBarRef}
+                    compact
+                    label="Progres render video MP4"
+                    value={progressPercent / 100}
+                    doneLabel="Selesai ✓"
+                    onDone={() => {
+                      void finalizeCompletedRender();
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

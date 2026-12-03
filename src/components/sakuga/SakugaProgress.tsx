@@ -17,6 +17,7 @@ export interface SakugaProgressProps {
   label: string;
   value?: number;
   doneLabel?: string;
+  compact?: boolean;
   className?: string;
   onDone?: () => void;
 }
@@ -29,7 +30,7 @@ export const SakugaProgress = forwardRef<
   SakugaProgressHandle,
   SakugaProgressProps
 >(function SakugaProgress(
-  { label, value = 0, doneLabel = "Selesai ✓", className = "", onDone },
+  { label, value = 0, doneLabel = "Selesai ✓", compact = false, className = "", onDone },
   ref,
 ) {
   const elRef = useRef<SakugaProgressElement | null>(null);
@@ -77,7 +78,9 @@ export const SakugaProgress = forwardRef<
   }, []);
 
   return (
-    <div className={`sakuga-progress-field ${className}`.trim()}>
+    <div
+      className={`sakuga-progress-field ${compact ? "sakuga-progress-field-compact" : ""} ${className}`.trim()}
+    >
       <sakuga-progress
         ref={elRef}
         label={label}

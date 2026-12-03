@@ -13,6 +13,7 @@ export interface SakugaButtonProps {
   type?: "button" | "submit";
   disabled?: boolean;
   fullWidth?: boolean;
+  compact?: boolean;
   className?: string;
   ariaLabel?: string;
   id?: string;
@@ -30,6 +31,7 @@ export const SakugaButton = forwardRef<SakugaButtonHandle, SakugaButtonProps>(
       type = "button",
       disabled = false,
       fullWidth = false,
+      compact = false,
       className = "",
       ariaLabel,
       id,
@@ -80,7 +82,7 @@ export const SakugaButton = forwardRef<SakugaButtonHandle, SakugaButtonProps>(
         type={type}
         disabled={disabled || undefined}
         data-full={fullWidth ? "true" : undefined}
-        className={`${fullWidth ? "w-full" : ""} ${className}`.trim()}
+        className={`${fullWidth ? "w-full" : ""} ${compact ? "sakuga-btn-compact" : ""} ${className}`.trim()}
         aria-label={ariaLabel}
         onClick={handleClick}
         suppressHydrationWarning

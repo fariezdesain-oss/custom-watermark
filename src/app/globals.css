@@ -369,6 +369,12 @@ sakuga-button {
   vertical-align: middle;
 }
 
+sakuga-button.sakuga-btn-compact {
+  transform: scale(0.81);
+  transform-origin: center;
+  margin-block: -5px;
+}
+
 sakuga-button.w-full,
 sakuga-button[data-full="true"] {
   display: block;

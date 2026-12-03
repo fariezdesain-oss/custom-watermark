@@ -104,10 +104,15 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <SakugaThemeToggle size="compact" />
 
-            <SakugaButton variant="secondary" onClick={handleStart}>
+            <SakugaButton
+              variant="secondary"
+              compact
+              className="-mx-2"
+              onClick={handleStart}
+            >
               {isAuthenticated ? "Buka Editor" : "Masuk"}
             </SakugaButton>
           </div>

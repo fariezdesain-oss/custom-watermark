@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="ws-bg" x1="12" y1="8" x2="88" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#241E63" />
+      <stop offset="100%" stop-color="#14103B" />
+    </linearGradient>
+    <linearGradient id="ws-br" x1="16" y1="16" x2="86" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#D6D1FF" />
+    </linearGradient>
+    <linearGradient id="ws-dl" x1="56" y1="22" x2="30" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF9FF" />
+      <stop offset="48%" stop-color="#ACA3FF" />
+      <stop offset="100%" stop-color="#685CF4" />
+    </linearGradient>
+    <linearGradient id="ws-dr" x1="66" y1="47" x2="54" y2="81" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFAAD9" />
+      <stop offset="100%" stop-color="#FF559F" />
+    </linearGradient>
+    <linearGradient id="ws-sp" x1="66" y1="14" x2="88" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#DDD7FF" />
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="22" fill="url(#ws-bg)" />
+  <path d="M 16 37 V 23 Q 16 16 23 16 H 35" stroke="url(#ws-br)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 16 63 V 77 Q 16 84 23 84 H 37" stroke="url(#ws-br)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 63 84 H 77 Q 84 84 84 77 V 63" stroke="url(#ws-br)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 77.5 14 C 79.1 21.4 81.1 23.4 88.5 25 C 81.1 26.6 79.1 28.6 77.5 36 C 75.9 28.6 73.9 26.6 66.5 25 C 73.9 23.4 75.9 21.4 77.5 14 Z" fill="url(#ws-sp)" />
+  <path d="M 50 21 C 55.5 29 60.5 36.5 63.5 42.5 C 51 50.5 46.8 64.5 44.5 80.5 C 34.2 78.2 28 70.2 28 60 C 28 46.8 40.5 33.2 50 21 Z" fill="url(#ws-dl)" />
+  <path d="M 66.5 47.2 C 70 53 72 56.8 72 60.5 C 72 72.5 62.5 81 50.5 81 C 52.8 66.5 56.8 54.5 66.5 47.2 Z" fill="url(#ws-dr)" />
+</svg>

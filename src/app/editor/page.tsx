@@ -1,5 +1,8 @@
 import { ImageEditorWorkspace } from "@/components/editor/ImageEditorWorkspace";
-import { requirePageSession } from "@/server/auth/route-guard";
+import {
+  buildEditorPathWithQuery,
+  requirePageSession,
+} from "@/server/auth/route-guard";
 import { resolveEditorBootstrap } from "@/server/settings/settings-service";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +14,11 @@ interface ImageEditorPageProps {
 export default async function ImageEditorPage({
   searchParams,
 }: ImageEditorPageProps) {
-  const session = await requirePageSession("/editor");
-  const bootstrap = await resolveEditorBootstrap(
-    session.user,
-    await searchParams,
+  const params = await searchParams;
+  const session = await requirePageSession(
+    buildEditorPathWithQuery("/editor", params),
   );
+  const bootstrap = await resolveEditorBootstrap(session.user, params);
 
   return <ImageEditorWorkspace {...bootstrap} />;
 }

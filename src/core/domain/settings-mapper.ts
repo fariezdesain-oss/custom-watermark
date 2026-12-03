@@ -1,6 +1,16 @@
 import {
   MAX_PRESET_COUNT,
   USER_STORAGE_QUOTA_BYTES,
+  WATERMARK_MARGIN_MAX,
+  WATERMARK_MARGIN_MIN,
+  WATERMARK_OPACITY_MAX,
+  WATERMARK_OPACITY_MIN,
+  WATERMARK_ROTATION_MAX,
+  WATERMARK_ROTATION_MIN,
+  WATERMARK_SCALE_MAX,
+  WATERMARK_SCALE_MIN,
+  WATERMARK_TILE_SPACING_MAX,
+  WATERMARK_TILE_SPACING_MIN,
 } from "@/core/constants";
 import {
   DEFAULT_WATERMARK_CONFIG,
@@ -54,14 +64,14 @@ export const DEFAULT_CLIENT_SETTINGS: ClientSettingsPayload = {
   default_watermark_id: null,
   default_mode: DEFAULT_WATERMARK_CONFIG.mode,
   default_position_preset: DEFAULT_WATERMARK_CONFIG.positionPreset,
-  default_x_ratio: 0.9,
-  default_y_ratio: 0.9,
-  default_scale_percent: 20,
-  default_opacity: 75,
-  default_margin_percent: 4,
-  default_rotation_deg: 0,
-  default_tile_spacing_percent: 25,
-  default_image_format: "png",
+  default_x_ratio: DEFAULT_WATERMARK_CONFIG.xRatio,
+  default_y_ratio: DEFAULT_WATERMARK_CONFIG.yRatio,
+  default_scale_percent: DEFAULT_WATERMARK_CONFIG.scalePercent,
+  default_opacity: DEFAULT_WATERMARK_CONFIG.opacity,
+  default_margin_percent: DEFAULT_WATERMARK_CONFIG.marginPercent,
+  default_rotation_deg: DEFAULT_WATERMARK_CONFIG.rotationDeg,
+  default_tile_spacing_percent: DEFAULT_WATERMARK_CONFIG.tileSpacingPercent,
+  default_image_format: DEFAULT_WATERMARK_CONFIG.imageFormat,
 };
 
 export const DEFAULT_CLIENT_USAGE: ClientSettingsUsage = {
@@ -70,6 +80,17 @@ export const DEFAULT_CLIENT_USAGE: ClientSettingsUsage = {
   preset_count: 0,
   max_presets: MAX_PRESET_COUNT,
 };
+
+function toFiniteNumber(value: unknown, fallback: number): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : fallback;
+  }
+  if (typeof value === "string" && value.trim().length > 0) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
 
 /**
  * Maps persisted account settings to editor `WatermarkConfig`.
@@ -90,27 +111,71 @@ export function settingsToWatermarkConfig(
     positionPreset: positionPreset.success
       ? positionPreset.data
       : DEFAULT_WATERMARK_CONFIG.positionPreset,
-    xRatio: Math.min(1, Math.max(0, Number(settings.default_x_ratio) || 0.9)),
-    yRatio: Math.min(1, Math.max(0, Number(settings.default_y_ratio) || 0.9)),
+    xRatio: Math.min(
+      1,
+      Math.max(
+        0,
+        toFiniteNumber(settings.default_x_ratio, DEFAULT_WATERMARK_CONFIG.xRatio),
+      ),
+    ),
+    yRatio: Math.min(
+      1,
+      Math.max(
+        0,
+        toFiniteNumber(settings.default_y_ratio, DEFAULT_WATERMARK_CONFIG.yRatio),
+      ),
+    ),
     scalePercent: Math.min(
-      100,
-      Math.max(5, Number(settings.default_scale_percent) || 20),
+      WATERMARK_SCALE_MAX,
+      Math.max(
+        WATERMARK_SCALE_MIN,
+        toFiniteNumber(
+          settings.default_scale_percent,
+          DEFAULT_WATERMARK_CONFIG.scalePercent,
+        ),
+      ),
     ),
     opacity: Math.min(
-      100,
-      Math.max(0, Math.round(Number(settings.default_opacity) || 75)),
+      WATERMARK_OPACITY_MAX,
+      Math.max(
+        WATERMARK_OPACITY_MIN,
+        Math.round(
+          toFiniteNumber(
+            settings.default_opacity,
+            DEFAULT_WATERMARK_CONFIG.opacity,
+          ),
+        ),
+      ),
     ),
     marginPercent: Math.min(
-      20,
-      Math.max(0, Number(settings.default_margin_percent) || 4),
+      WATERMARK_MARGIN_MAX,
+      Math.max(
+        WATERMARK_MARGIN_MIN,
+        toFiniteNumber(
+          settings.default_margin_percent,
+          DEFAULT_WATERMARK_CONFIG.marginPercent,
+        ),
+      ),
     ),
     rotationDeg: Math.min(
-      180,
-      Math.max(-180, Number(settings.default_rotation_deg) || 0),
+      WATERMARK_ROTATION_MAX,
+      Math.max(
+        WATERMARK_ROTATION_MIN,
+        toFiniteNumber(
+          settings.default_rotation_deg,
+          DEFAULT_WATERMARK_CONFIG.rotationDeg,
+        ),
+      ),
     ),
     tileSpacingPercent: Math.min(
-      100,
-      Math.max(5, Number(settings.default_tile_spacing_percent) || 25),
+      WATERMARK_TILE_SPACING_MAX,
+      Math.max(
+        WATERMARK_TILE_SPACING_MIN,
+        toFiniteNumber(
+          settings.default_tile_spacing_percent,
+          DEFAULT_WATERMARK_CONFIG.tileSpacingPercent,
+        ),
+      ),
     ),
     imageFormat: imageFormat.success
       ? imageFormat.data

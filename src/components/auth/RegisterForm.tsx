@@ -38,6 +38,7 @@ const clientRegisterSchema = z.object({
 
 export interface RegisterFormProps {
   nextPath: string;
+  oauthError?: string | null;
   googleOAuthEnabled?: boolean;
 }
 
@@ -46,6 +47,7 @@ export interface RegisterFormProps {
  */
 export function RegisterForm({
   nextPath,
+  oauthError,
   googleOAuthEnabled = true,
 }: RegisterFormProps) {
   const router = useRouter();
@@ -53,7 +55,14 @@ export function RegisterForm({
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(() =>
+    oauthError
+      ? formatSocialAuthError(
+          oauthError,
+          "Pendaftaran Google gagal atau dibatalkan.",
+        )
+      : null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
@@ -127,6 +136,7 @@ export function RegisterForm({
       const result = await authClient.signIn.social({
         provider: "google",
         callbackURL: nextPath,
+        errorCallbackURL: `/register?next=${encodeURIComponent(nextPath)}`,
       });
       if (result?.error) {
         setErrorMessage(

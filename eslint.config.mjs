@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "public/button.js",
     "public/slider.js",
     "public/toggle.js",
+    "public/progress.js",
     "playwright-report/**",
     "test-results/**",
   ]),

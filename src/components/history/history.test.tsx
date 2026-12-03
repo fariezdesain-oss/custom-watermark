@@ -54,6 +54,7 @@ describe("HistoryWorkspace (/history) T-018", () => {
           items: [
             {
               id: "res-1",
+              watermark_id: "wm-preset-1",
               media_type: "image",
               original_filename: "katalog.jpg",
               output_format: "jpg",
@@ -72,6 +73,7 @@ describe("HistoryWorkspace (/history) T-018", () => {
             },
             {
               id: "res-2",
+              watermark_id: null,
               media_type: "video",
               original_filename: "promo.mp4",
               output_format: "mp4",
@@ -124,6 +126,7 @@ describe("HistoryWorkspace (/history) T-018", () => {
       name: /Pakai Pengaturan/i,
     });
     expect(reuseLinks[0]?.getAttribute("href")).toContain("/editor?config=");
+    expect(reuseLinks[0]?.getAttribute("href")).toContain("preset=wm-preset-1");
     expect(reuseLinks[1]?.getAttribute("href")).toContain(
       "/editor/video?config=",
     );
@@ -149,5 +152,52 @@ describe("HistoryWorkspace (/history) T-018", () => {
       expect(screen.queryByText("katalog.jpg")).toBeNull();
     });
     expect(screen.getAllByText(/10\.0 MB \/ 250 MB/).length).toBeGreaterThan(0);
+  });
+
+  it("supports Load More pagination when total > initial 24 items (P1-9)", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const parsedUrl = new URL(url, "http://localhost");
+      const offset = Number(parsedUrl.searchParams.get("offset") ?? "0");
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: offset === 0 ? "res-page-1" : "res-page-2",
+              watermark_id: null,
+              media_type: "image",
+              original_filename: offset === 0 ? "halaman-1.png" : "halaman-2.png",
+              output_format: "png",
+              file_size_bytes: 1024 * 1024,
+              width: 800,
+              height: 600,
+              duration_seconds: null,
+              config_snapshot: DEFAULT_WATERMARK_CONFIG,
+              thumbnail_url: "",
+              created_at: "2026-12-01T00:00:00Z",
+              expires_at: "2026-12-31T00:00:00Z",
+              days_remaining: 30,
+            },
+          ],
+          total: 2,
+          usage: {
+            used_bytes: 2 * 1024 * 1024,
+            storage_quota_bytes: USER_STORAGE_QUOTA_BYTES,
+            preset_count: 0,
+            max_presets: 20,
+          },
+        }),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<HistoryWorkspace />);
+    expect(await screen.findByText("halaman-1.png")).toBeTruthy();
+    const loadMoreBtn = screen.getByRole("button", {
+      name: /Muat Lebih Banyak \(1 lagi\)/i,
+    });
+    fireEvent.click(loadMoreBtn);
+    expect(await screen.findByText("halaman-2.png")).toBeTruthy();
   });
 });

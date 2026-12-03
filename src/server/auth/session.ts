@@ -34,6 +34,7 @@ export async function getAuthenticatedSession(
   const resolvedAuth = authInstance ?? getAuth();
   const sessionData = await resolvedAuth.api.getSession({
     headers: resolvedHeaders,
+    query: { disableCookieCache: true },
   });
 
   if (!sessionData?.user || !sessionData.session) {

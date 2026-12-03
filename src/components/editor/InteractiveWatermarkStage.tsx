@@ -1,8 +1,15 @@
 "use client";
 
-import { RotateCcw, ZoomIn, ZoomOut, ImagePlus } from "lucide-react";
-import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import {
+  ImagePlus,
+  Pin,
+  PinOff,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -48,11 +55,14 @@ export interface InteractiveWatermarkStageProps {
   emptyTitle?: string;
   emptyDescription?: string;
   onPickMediaClick?: () => void;
+  stickyFollow?: boolean;
+  onStickyFollowChange?: (next: boolean) => void;
 }
 
 type DragSession =
   | {
       type: "move";
+      pointerId: number;
       startRect: DOMRect;
       offsetX: number;
       offsetY: number;
@@ -60,6 +70,7 @@ type DragSession =
     }
   | {
       type: "resize";
+      pointerId: number;
       startRect: DOMRect;
       centerPx: { x: number; y: number };
       latestConfig: WatermarkConfig;
@@ -81,10 +92,63 @@ export function InteractiveWatermarkStage({
   emptyTitle = "Belum ada media dipilih",
   emptyDescription = "Pilih gambar JPG, PNG, atau WebP hingga 100 MB untuk memulai pratinjau kanvas.",
   onPickMediaClick,
+  stickyFollow,
+  onStickyFollowChange,
 }: InteractiveWatermarkStageProps) {
   const mediaBoxRef = useRef<HTMLDivElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragSession | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [internalStickyFollow, setInternalStickyFollow] = useState(true);
+  const [isMobileStuck, setIsMobileStuck] = useState(false);
+
+  const isStickyFollow = stickyFollow ?? internalStickyFollow;
+  const toggleStickyFollow = () => {
+    const next = !isStickyFollow;
+    if (onStickyFollowChange) {
+      onStickyFollowChange(next);
+    } else {
+      setInternalStickyFollow(next);
+    }
+  };
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (
+      !sentinel ||
+      !isStickyFollow ||
+      typeof IntersectionObserver !== "function"
+    ) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const isDesktop =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(min-width: 1024px)").matches;
+        if (isDesktop) {
+          setIsMobileStuck(false);
+          return;
+        }
+        setIsMobileStuck(
+          !entry.isIntersecting && entry.boundingClientRect.top < 80,
+        );
+      },
+      {
+        threshold: [0, 1],
+        rootMargin: "-76px 0px 0px 0px",
+      },
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [isStickyFollow]);
+
+  const isMobileCompactStuck = isStickyFollow && isMobileStuck;
 
   const placements = useMemo(() => {
     if (!media || !watermark) return [];
@@ -101,6 +165,7 @@ export function InteractiveWatermarkStage({
     centerYPercent: number,
   ) => {
     if (config.mode !== "single" || !mediaBoxRef.current) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -110,13 +175,14 @@ export function InteractiveWatermarkStage({
 
     dragRef.current = {
       type: "move",
+      pointerId: event.pointerId,
       startRect: rect,
       offsetX: event.clientX - centerPxX,
       offsetY: event.clientY - centerPxY,
       latestConfig: config,
     };
     setIsDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
   const startResize = (
@@ -125,12 +191,14 @@ export function InteractiveWatermarkStage({
     centerYPercent: number,
   ) => {
     if (config.mode !== "single" || !mediaBoxRef.current) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
 
     const rect = mediaBoxRef.current.getBoundingClientRect();
     dragRef.current = {
       type: "resize",
+      pointerId: event.pointerId,
       startRect: rect,
       centerPx: {
         x: rect.left + (centerXPercent / 100) * rect.width,
@@ -139,15 +207,17 @@ export function InteractiveWatermarkStage({
       latestConfig: config,
     };
     setIsDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const active = dragRef.current;
-    if (!active) return;
+    if (!active || active.pointerId !== event.pointerId) return;
+
+    const liveRect = mediaBoxRef.current?.getBoundingClientRect() ?? active.startRect;
 
     if (active.type === "move") {
-      const normalized = pointerDeltaToNormalizedPos(active.startRect, {
+      const normalized = pointerDeltaToNormalizedPos(liveRect, {
         x: event.clientX - active.offsetX,
         y: event.clientY - active.offsetY,
       });
@@ -162,10 +232,31 @@ export function InteractiveWatermarkStage({
       return;
     }
 
+    let centerPx = active.centerPx;
+    if (media && watermark) {
+      const nextPlacement = computePlacements(
+        { width: media.width, height: media.height },
+        { width: watermark.width, height: watermark.height },
+        active.latestConfig,
+      )[0];
+      if (nextPlacement) {
+        centerPx = {
+          x: liveRect.left + (nextPlacement.centerX / Math.max(1, media.width)) * liveRect.width,
+          y: liveRect.top + (nextPlacement.centerY / Math.max(1, media.height)) * liveRect.height,
+        };
+      }
+    }
+
     const nextScale = computeResizeScalePercent(
-      active.startRect,
-      active.centerPx,
+      liveRect,
+      centerPx,
       { x: event.clientX, y: event.clientY },
+      {
+        rotationDeg: active.latestConfig.rotationDeg,
+        watermarkAspectRatio: watermark
+          ? watermark.height / Math.max(1, watermark.width)
+          : undefined,
+      },
     );
     const next: WatermarkConfig = {
       ...active.latestConfig,
@@ -175,9 +266,10 @@ export function InteractiveWatermarkStage({
     onConfigInput(next);
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (event?: ReactPointerEvent<HTMLElement>) => {
     const active = dragRef.current;
     if (!active) return;
+    if (event && event.pointerId !== active.pointerId) return;
     dragRef.current = null;
     setIsDragging(false);
     onConfigCommit?.(active.latestConfig);
@@ -232,113 +324,194 @@ export function InteractiveWatermarkStage({
   };
 
   return (
-    <section
-      aria-label="Kanvas pratinjau interaktif"
-      className="grid gap-3"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 py-2.5 shadow-[5px_6px_0_var(--sk-soft)]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="cel-badge">
-            Mode: {config.mode === "single" ? "Single" : "Tiling"}
-          </span>
-          {media ? (
-            <span className="cel-mono text-xs font-semibold text-[var(--vk-color-muted)]">
-              {media.filename} · {media.width} x {media.height} px
-              {media.sizeLabel ? ` · ${media.sizeLabel}` : ""}
-            </span>
-          ) : (
-            <span className="text-xs font-medium text-[var(--vk-color-muted)]">
-              Menunggu media lokal dari perangkat
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onZoomChange(Math.max(50, zoomPercent - 15))}
-            aria-label="Perkecil pratinjau"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
-          >
-            <ZoomOut className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <span className="cel-mono min-w-12 text-center text-xs font-bold">
-            {zoomPercent}%
-          </span>
-          <button
-            type="button"
-            onClick={() => onZoomChange(Math.min(180, zoomPercent + 15))}
-            aria-label="Perbesar pratinjau"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
-          >
-            <ZoomIn className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={resetPosition}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset Posisi</span>
-          </button>
-        </div>
-      </div>
-
+    <>
       <div
-        data-lenis-prevent
-        className="relative flex min-h-[320px] items-center justify-center overflow-auto rounded-2xl border-[3px] border-[#1D1A4A] p-3 shadow-[7px_8px_0_#FF5FA8] sm:min-h-[420px] sm:p-5"
-        style={{
-          backgroundColor: "#1D1A4A",
-          backgroundImage:
-            "linear-gradient(45deg, #27235E 25%, transparent 25%), linear-gradient(-45deg, #27235E 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #27235E 75%), linear-gradient(-45deg, transparent 75%, #27235E 75%)",
-          backgroundSize: "24px 24px",
-          backgroundPosition: "0 0, 0 12px, 12px -12px, -12px 0",
-        }}
+        ref={sentinelRef}
+        aria-hidden="true"
+        className="pointer-events-none -mb-4 h-px w-full opacity-0 lg:hidden"
+      />
+      <section
+        aria-label="Kanvas pratinjau interaktif"
+        data-sticky-follow={isStickyFollow ? "on" : "off"}
+        className={`grid w-full min-w-0 max-w-full gap-3 transition-[padding] duration-150 ${
+          isStickyFollow
+            ? "max-lg:sticky max-lg:top-[68px] max-lg:z-30"
+            : ""
+        } ${
+          isMobileCompactStuck
+            ? "max-lg:gap-2 max-lg:rounded-2xl max-lg:bg-[var(--vk-color-bg)] max-lg:pb-1.5"
+            : ""
+        }`}
       >
-        {!media ? (
-          <div
-            data-state="empty"
-            className="flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-[#8F8DF7] bg-[#262259] p-6 text-center text-[#FFF8F3]"
-          >
-            <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[#FF5FA8] bg-[#1D1A4A] text-[#FF5FA8]">
-              <ImagePlus className="h-6 w-6" aria-hidden="true" />
+        <div
+          className={`flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2 shadow-[5px_6px_0_var(--sk-soft)] sm:px-4 sm:py-2.5 ${
+            isMobileCompactStuck ? "max-lg:gap-1.5 max-lg:px-2.5 max-lg:py-1.5" : ""
+          }`}
+        >
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
+            <span className="cel-badge shrink-0">
+              Mode: {config.mode === "single" ? "Single" : "Tiling"}
             </span>
-            <ScrollWordHeading
-              as="h2"
-              className="text-base font-extrabold text-white"
-            >
-              {emptyTitle}
-            </ScrollWordHeading>
-            <p className="text-sm text-[#C9C3E6]">{emptyDescription}</p>
-            {onPickMediaClick ? (
+            {media ? (
+              <span
+                title={`${media.filename} · ${media.width} x ${media.height} px${media.sizeLabel ? ` · ${media.sizeLabel}` : ""}`}
+                className="cel-mono block min-w-0 flex-1 truncate text-xs font-semibold text-[var(--vk-color-muted)]"
+              >
+                {media.filename} · {media.width} x {media.height} px
+                {media.sizeLabel ? ` · ${media.sizeLabel}` : ""}
+              </span>
+            ) : (
+              <span
+                title="Menunggu media lokal dari perangkat"
+                className="block min-w-0 flex-1 truncate text-xs font-medium text-[var(--vk-color-muted)]"
+              >
+                Menunggu media lokal dari perangkat
+              </span>
+            )}
+          </div>
+
+          <div className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:justify-end sm:gap-2">
+            <div className="flex items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
-                onClick={onPickMediaClick}
-                className="mt-1 inline-flex min-h-11 items-center rounded-xl border-2 border-white bg-[#FF5FA8] px-4 text-sm font-extrabold text-[#1D1A4A]"
+                onClick={() => onZoomChange(Math.max(50, zoomPercent - 15))}
+                aria-label="Perkecil pratinjau"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
               >
-                Pilih Media dari Perangkat
+                <ZoomOut className="h-4 w-4" aria-hidden="true" />
               </button>
-            ) : null}
+              <span className="cel-mono min-w-9 text-center text-xs font-bold sm:min-w-11">
+                {zoomPercent}%
+              </span>
+              <button
+                type="button"
+                onClick={() => onZoomChange(Math.min(180, zoomPercent + 15))}
+                aria-label="Perbesar pratinjau"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+              >
+                <ZoomIn className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={resetPosition}
+                aria-label="Reset Posisi"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-bold text-[var(--vk-color-text)] sm:px-3"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Reset<span className="hidden sm:inline"> Posisi</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleStickyFollow}
+                aria-pressed={isStickyFollow}
+                aria-label={
+                  isStickyFollow
+                    ? "Lepas kanvas dari layar saat scroll"
+                    : "Sematkan kanvas agar mengikuti layar saat scroll"
+                }
+                title={
+                  isStickyFollow
+                    ? "Pratinjau mengikuti layar (klik untuk lepas)"
+                    : "Pratinjau statis (klik untuk ikuti layar)"
+                }
+                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] px-2.5 text-xs font-bold transition-colors sm:px-3 ${
+                  isStickyFollow
+                    ? "bg-[var(--vk-color-accent)] text-[var(--vk-color-primary-contrast)] shadow-[2px_2px_0_var(--vk-color-border)]"
+                    : "bg-[var(--vk-color-surface)] text-[var(--vk-color-muted)]"
+                }`}
+              >
+                {isStickyFollow ? (
+                  <Pin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <PinOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {isStickyFollow ? (
+                    <>
+                      Ikuti<span className="hidden sm:inline"> Layar</span>
+                    </>
+                  ) : (
+                    "Statis"
+                  )}
+                </span>
+              </button>
+            </div>
           </div>
-        ) : (
-          <div
-            ref={mediaBoxRef}
-            className="relative select-none overflow-hidden rounded-lg border-2 border-white bg-black shadow-[4px_4px_0_#121030]"
-            style={{
-              width: `min(${Math.min(100, zoomPercent)}%, calc(${
-                media.kind === "video"
-                  ? "clamp(320px, 60vh, 520px)"
-                  : "clamp(320px, 62vh, 540px)"
-              } * ${(
-                (media.height > 0 ? media.width / media.height : 16 / 9) *
-                Math.min(1, zoomPercent / 100)
-              ).toFixed(4)}))`,
-              maxWidth: "100%",
-              aspectRatio: `${media.width} / ${media.height}`,
-              transform: zoomPercent > 100 ? `scale(${zoomPercent / 100})` : undefined,
-              transformOrigin: "center center",
-            }}
-          >
+        </div>
+
+        <div
+          data-lenis-prevent={zoomPercent > 100 ? true : undefined}
+          className={`relative flex min-h-[340px] w-full min-w-0 max-w-full rounded-2xl border-[3px] border-[var(--vk-color-border)] p-3 shadow-[7px_8px_0_var(--sk-acc)] sm:min-h-[440px] sm:p-5 lg:min-h-[480px] lg:max-h-[calc(100dvh-164px)] [--stage-preview-h:clamp(300px,56dvh,540px)] lg:[--stage-preview-h:clamp(420px,calc(100dvh-212px),640px)] ${
+            zoomPercent > 100 ? "overflow-auto" : "overflow-hidden"
+          } ${
+            isMobileCompactStuck
+              ? "max-lg:min-h-[180px] max-lg:max-h-[30dvh] max-lg:p-2 max-lg:[--stage-preview-h:clamp(155px,25dvh,220px)]"
+              : ""
+          }`}
+          style={{
+            backgroundColor: "var(--stage-checker-bg)",
+            backgroundImage:
+              "linear-gradient(45deg, var(--stage-checker-tile) 25%, transparent 25%), linear-gradient(-45deg, var(--stage-checker-tile) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--stage-checker-tile) 75%), linear-gradient(-45deg, transparent 75%, var(--stage-checker-tile) 75%)",
+            backgroundSize: "24px 24px",
+            backgroundPosition: "0 0, 0 12px, 12px -12px, -12px 0",
+          }}
+        >
+          {!media ? (
+            <div
+              data-state="empty"
+              className={`m-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--stage-empty-bg)] p-6 text-center text-[var(--vk-color-text)] shadow-[5px_6px_0_var(--sk-soft)] ${
+                isMobileCompactStuck
+                  ? "max-lg:max-w-full max-lg:flex-row max-lg:justify-between max-lg:gap-3 max-lg:p-3 max-lg:text-left"
+                  : ""
+              }`}
+            >
+              <span
+                className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--stage-icon-border)] bg-[var(--stage-icon-bg)] text-[var(--stage-icon-fg)] ${
+                  isMobileCompactStuck ? "max-lg:h-10 max-lg:w-10" : ""
+                }`}
+              >
+                <ImagePlus className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div className="grid gap-1">
+                <h2
+                  className="text-base font-extrabold text-[var(--vk-color-text)]"
+                  style={{ fontFamily: "var(--vk-font-display)" }}
+                >
+                  {emptyTitle}
+                </h2>
+                <p
+                  className={`text-sm text-[var(--vk-color-muted)] ${
+                    isMobileCompactStuck ? "max-lg:hidden" : ""
+                  }`}
+                >
+                  {emptyDescription}
+                </p>
+              </div>
+              {onPickMediaClick ? (
+                <button
+                  type="button"
+                  onClick={onPickMediaClick}
+                  className={`mt-1 inline-flex min-h-11 shrink-0 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-4 text-sm font-extrabold text-[var(--vk-color-primary-contrast)] shadow-[3px_3px_0_var(--vk-color-border)] transition-transform hover:-translate-y-0.5 ${
+                    isMobileCompactStuck ? "max-lg:mt-0 max-lg:px-3 max-lg:text-xs" : ""
+                  }`}
+                >
+                  Pilih Media dari Perangkat
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              ref={mediaBoxRef}
+              className="relative m-auto shrink-0 select-none overflow-hidden rounded-lg border-2 border-[var(--vk-color-border)] bg-black shadow-[4px_4px_0_var(--sk-soft)]"
+              style={{
+                width: `calc(min(100%, var(--stage-preview-h) * ${(media.height > 0 ? media.width / media.height : 16 / 9).toFixed(4)}) * ${(zoomPercent / 100).toFixed(3)})`,
+                aspectRatio: `${media.width} / ${media.height}`,
+              }}
+            >
             {media.kind === "image" ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -373,7 +546,7 @@ export function InteractiveWatermarkStage({
 
                   return (
                     <div
-                      key={`${idx}-${leftPct.toFixed(1)}`}
+                      key={config.mode === "single" ? "single-wm" : `tile-${idx}`}
                       role={isInteractiveSingle ? "application" : undefined}
                       tabIndex={isInteractiveSingle ? 0 : undefined}
                       aria-label={
@@ -390,6 +563,9 @@ export function InteractiveWatermarkStage({
                         isInteractiveSingle ? handlePointerMove : undefined
                       }
                       onPointerUp={
+                        isInteractiveSingle ? handlePointerUp : undefined
+                      }
+                      onPointerCancel={
                         isInteractiveSingle ? handlePointerUp : undefined
                       }
                       onKeyDown={
@@ -429,16 +605,28 @@ export function InteractiveWatermarkStage({
                             onPointerDown={(e) => startResize(e, leftPct, topPct)}
                             onPointerMove={handlePointerMove}
                             onPointerUp={handlePointerUp}
-                            className="absolute -right-2 -bottom-2 h-5 w-5 cursor-nwse-resize touch-none rounded-sm border-2 border-[#1D1A4A] bg-[#FEF08A]"
-                          />
+                            onPointerCancel={handlePointerUp}
+                            onKeyDown={(e) => {
+                              if (e.key.startsWith("Arrow")) e.stopPropagation();
+                            }}
+                            className="absolute right-0 bottom-0 flex h-11 w-11 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none items-center justify-center bg-transparent"
+                          >
+                            <span className="pointer-events-none h-5 w-5 rounded-sm border-2 border-[#1D1A4A] bg-[#FEF08A]" />
+                          </button>
                           <button
                             type="button"
                             aria-label="Ubah ukuran watermark dari sudut kiri atas"
                             onPointerDown={(e) => startResize(e, leftPct, topPct)}
                             onPointerMove={handlePointerMove}
                             onPointerUp={handlePointerUp}
-                            className="absolute -top-2 -left-2 h-5 w-5 cursor-nwse-resize touch-none rounded-sm border-2 border-[#1D1A4A] bg-[#FEF08A]"
-                          />
+                            onPointerCancel={handlePointerUp}
+                            onKeyDown={(e) => {
+                              if (e.key.startsWith("Arrow")) e.stopPropagation();
+                            }}
+                            className="absolute top-0 left-0 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none items-center justify-center bg-transparent"
+                          >
+                            <span className="pointer-events-none h-5 w-5 rounded-sm border-2 border-[#1D1A4A] bg-[#FEF08A]" />
+                          </button>
                         </>
                       ) : null}
                     </div>
@@ -448,7 +636,8 @@ export function InteractiveWatermarkStage({
             ) : null}
           </div>
         )}
-      </div>
-    </section>
+        </div>
+      </section>
+    </>
   );
 }

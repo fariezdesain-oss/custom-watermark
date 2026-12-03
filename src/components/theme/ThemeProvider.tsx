@@ -78,6 +78,7 @@ export function ThemeProvider({
   const [systemDark, setSystemDark] = useState<boolean>(false);
 
   useEffect(() => {
+    let active = true;
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
       if (isAppTheme(saved)) {
@@ -86,6 +87,19 @@ export function ThemeProvider({
         applyThemeToDocument(saved, { persistStorage: false });
       } else {
         applyThemeToDocument(initialTheme, { persistStorage: false });
+        if (isWorkspacePathname(window.location.pathname)) {
+          void fetch("/api/settings", { cache: "no-store" })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((payload: { settings?: { theme?: string } } | null) => {
+              if (!active) return;
+              const serverTheme = payload?.settings?.theme ?? null;
+              if (isAppTheme(serverTheme)) {
+                setThemeState(serverTheme);
+                applyThemeToDocument(serverTheme, { persistStorage: true });
+              }
+            })
+            .catch(() => undefined);
+        }
       }
     } catch {
       applyThemeToDocument(initialTheme, { persistStorage: false });
@@ -105,10 +119,13 @@ export function ThemeProvider({
       };
       media.addEventListener?.("change", onMediaChange);
       return () => {
+        active = false;
         media.removeEventListener?.("change", onMediaChange);
       };
     }
-    return undefined;
+    return () => {
+      active = false;
+    };
   }, [initialTheme]);
 
   useEffect(() => {

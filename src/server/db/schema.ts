@@ -17,6 +17,16 @@ import {
   MAX_PRESET_COUNT,
   MAX_PRESET_FILE_BYTES,
   USER_STORAGE_QUOTA_BYTES,
+  WATERMARK_MARGIN_MAX,
+  WATERMARK_MARGIN_MIN,
+  WATERMARK_OPACITY_MAX,
+  WATERMARK_OPACITY_MIN,
+  WATERMARK_ROTATION_MAX,
+  WATERMARK_ROTATION_MIN,
+  WATERMARK_SCALE_MAX,
+  WATERMARK_SCALE_MIN,
+  WATERMARK_TILE_SPACING_MAX,
+  WATERMARK_TILE_SPACING_MIN,
 } from "@/core/constants";
 
 /**
@@ -209,8 +219,8 @@ export const userSettings = pgTable(
       scale: 2,
     })
       .notNull()
-      .default("20.00"),
-    defaultOpacity: integer("default_opacity").notNull().default(75),
+      .default("22.00"),
+    defaultOpacity: integer("default_opacity").notNull().default(78),
     defaultMarginPercent: numeric("default_margin_percent", {
       precision: 5,
       scale: 2,
@@ -228,7 +238,7 @@ export const userSettings = pgTable(
       scale: 2,
     })
       .notNull()
-      .default("25.00"),
+      .default("24.00"),
     defaultImageFormat: text("default_image_format").notNull().default("png"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
@@ -257,23 +267,23 @@ export const userSettings = pgTable(
     ),
     check(
       "user_settings_scale_range",
-      sql`${table.defaultScalePercent} >= 5 AND ${table.defaultScalePercent} <= 80`,
+      sql`${table.defaultScalePercent} >= ${sql.raw(String(WATERMARK_SCALE_MIN))} AND ${table.defaultScalePercent} <= ${sql.raw(String(WATERMARK_SCALE_MAX))}`,
     ),
     check(
       "user_settings_opacity_range",
-      sql`${table.defaultOpacity} BETWEEN 1 AND 100`,
+      sql`${table.defaultOpacity} BETWEEN ${sql.raw(String(WATERMARK_OPACITY_MIN))} AND ${sql.raw(String(WATERMARK_OPACITY_MAX))}`,
     ),
     check(
       "user_settings_margin_range",
-      sql`${table.defaultMarginPercent} >= 0 AND ${table.defaultMarginPercent} <= 25`,
+      sql`${table.defaultMarginPercent} >= ${sql.raw(String(WATERMARK_MARGIN_MIN))} AND ${table.defaultMarginPercent} <= ${sql.raw(String(WATERMARK_MARGIN_MAX))}`,
     ),
     check(
       "user_settings_rotation_range",
-      sql`${table.defaultRotationDeg} >= -180 AND ${table.defaultRotationDeg} <= 180`,
+      sql`${table.defaultRotationDeg} >= ${sql.raw(String(WATERMARK_ROTATION_MIN))} AND ${table.defaultRotationDeg} <= ${sql.raw(String(WATERMARK_ROTATION_MAX))}`,
     ),
     check(
       "user_settings_tile_spacing_range",
-      sql`${table.defaultTileSpacingPercent} >= 5 AND ${table.defaultTileSpacingPercent} <= 200`,
+      sql`${table.defaultTileSpacingPercent} >= ${sql.raw(String(WATERMARK_TILE_SPACING_MIN))} AND ${table.defaultTileSpacingPercent} <= ${sql.raw(String(WATERMARK_TILE_SPACING_MAX))}`,
     ),
     check(
       "user_settings_image_format_valid",

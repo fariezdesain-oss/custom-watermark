@@ -268,4 +268,55 @@ describe("settings-service (/api/settings) T-019", () => {
     );
     expect(patchRes.status).toBe(404);
   });
+
+  it("preserves explicit zero settings values and aligns 5-100 scale, 0-100 opacity, 0-20 margin, and 5-100 tile spacing (P1-4, P1-5)", async () => {
+    const { deps } = createSettingsHarness("usr_zero");
+
+    const zeroConfig = settingsToWatermarkConfig({
+      theme: "system",
+      auto_save_results: false,
+      default_watermark_id: null,
+      default_mode: "single",
+      default_position_preset: "custom",
+      default_x_ratio: 0,
+      default_y_ratio: 0,
+      default_scale_percent: 100,
+      default_opacity: 0,
+      default_margin_percent: 0,
+      default_rotation_deg: 0,
+      default_tile_spacing_percent: 5,
+      default_image_format: "png",
+    });
+    expect(zeroConfig.xRatio).toBe(0);
+    expect(zeroConfig.yRatio).toBe(0);
+    expect(zeroConfig.scalePercent).toBe(100);
+    expect(zeroConfig.opacity).toBe(0);
+    expect(zeroConfig.marginPercent).toBe(0);
+
+    const validBoundaryRes = await handlePatchSettings(
+      new Request("http://localhost:3000/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          default_scale_percent: 100,
+          default_opacity: 0,
+          default_margin_percent: 20,
+          default_tile_spacing_percent: 100,
+        }),
+      }),
+      deps,
+    );
+    expect(validBoundaryRes.status).toBe(200);
+
+    const outOfRangeRes = await handlePatchSettings(
+      new Request("http://localhost:3000/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          default_margin_percent: 25,
+          default_tile_spacing_percent: 200,
+        }),
+      }),
+      deps,
+    );
+    expect(outOfRangeRes.status).toBe(400);
+  });
 });

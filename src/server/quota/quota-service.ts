@@ -1,4 +1,4 @@
-import { and, eq, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import {
   MAX_PRESET_COUNT,
   MAX_PRESET_FILE_BYTES,
@@ -31,6 +31,7 @@ export interface QuotaUsage {
 export async function getUserQuotaUsage(
   userId: string,
   dbClient: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<QuotaUsage> {
   const [profile] = await dbClient
     .select({
@@ -57,7 +58,10 @@ export async function getUserQuotaUsage(
     .where(
       and(
         eq(results.userId, userId),
-        inArray(results.status, ["pending_upload", "ready"]),
+        or(
+          eq(results.status, "ready"),
+          and(eq(results.status, "pending_upload"), gt(results.expiresAt, now)),
+        ),
       ),
     );
 
@@ -154,46 +158,76 @@ export async function cleanupExpiredResults(
   dbClient: Database = getDb(),
   broker: StorageBrokerService = getStorageBroker(),
 ): Promise<{ cleanedCount: number; freedBytes: number }> {
-  const expiredRows = await dbClient
-    .select({
-      id: results.id,
-      userId: results.userId,
-      storageKey: results.storageKey,
-      thumbnailStorageKey: results.thumbnailStorageKey,
-      fileSizeBytes: results.fileSizeBytes,
-      thumbnailSizeBytes: results.thumbnailSizeBytes,
-    })
-    .from(results)
-    .where(and(lte(results.expiresAt, now), ne(results.status, "deleted"), ne(results.status, "expired")));
-
+  const BATCH_SIZE = 100;
+  const MAX_BATCHES = 20;
+  const failedIds: string[] = [];
   let cleanedCount = 0;
   let freedBytes = 0;
 
-  for (const row of expiredRows) {
-    await Promise.allSettled([
-      broker.deleteUserObject({
-        folder: "results",
-        userId: row.userId,
-        storageKey: row.storageKey,
-      }),
-      ...(row.thumbnailStorageKey
-        ? [
-            broker.deleteUserObject({
-              folder: "thumbnails",
-              userId: row.userId,
-              storageKey: row.thumbnailStorageKey,
-            }),
-          ]
-        : []),
-    ]);
+  for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+    const conditions = [
+      lte(results.expiresAt, now),
+      ne(results.status, "deleted"),
+      ne(results.status, "expired"),
+    ];
+    if (failedIds.length > 0) {
+      conditions.push(notInArray(results.id, failedIds));
+    }
 
-    await dbClient
-      .update(results)
-      .set({ status: "expired" })
-      .where(and(eq(results.id, row.id), eq(results.userId, row.userId)));
+    const expiredRows = await dbClient
+      .select({
+        id: results.id,
+        userId: results.userId,
+        storageKey: results.storageKey,
+        thumbnailStorageKey: results.thumbnailStorageKey,
+        fileSizeBytes: results.fileSizeBytes,
+        thumbnailSizeBytes: results.thumbnailSizeBytes,
+      })
+      .from(results)
+      .where(and(...conditions))
+      .limit(BATCH_SIZE);
 
-    cleanedCount += 1;
-    freedBytes += Number(row.fileSizeBytes) + Number(row.thumbnailSizeBytes);
+    if (expiredRows.length === 0) {
+      break;
+    }
+
+    let cleanedInBatch = 0;
+    for (const row of expiredRows) {
+      const outcomes = await Promise.allSettled([
+        broker.deleteUserObject({
+          folder: "results",
+          userId: row.userId,
+          storageKey: row.storageKey,
+        }),
+        ...(row.thumbnailStorageKey
+          ? [
+              broker.deleteUserObject({
+                folder: "thumbnails",
+                userId: row.userId,
+                storageKey: row.thumbnailStorageKey,
+              }),
+            ]
+          : []),
+      ]);
+
+      if (!outcomes.every((o) => o.status === "fulfilled")) {
+        failedIds.push(row.id);
+        continue;
+      }
+
+      await dbClient
+        .update(results)
+        .set({ status: "expired" })
+        .where(and(eq(results.id, row.id), eq(results.userId, row.userId)));
+
+      cleanedInBatch += 1;
+      cleanedCount += 1;
+      freedBytes += Number(row.fileSizeBytes) + Number(row.thumbnailSizeBytes);
+    }
+
+    if (expiredRows.length < BATCH_SIZE || cleanedInBatch === 0) {
+      break;
+    }
   }
 
   return { cleanedCount, freedBytes };

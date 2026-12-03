@@ -5,6 +5,7 @@ import {
   AlertCircle,
   CheckCircle2,
   FolderPlus,
+  Image as ImageIcon,
   Loader2,
   Pencil,
   Star,
@@ -303,18 +304,23 @@ export function PresetsWorkspace() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="cel-badge cel-mono">
-              {usage.preset_count} / {usage.max_presets} Preset Terpakai
-            </span>
-            <SakugaButton
-              ref={addBtnRef}
-              variant="primary"
-              onClick={() => setAddOpen(true)}
-            >
-              + Unggah Preset Baru
-            </SakugaButton>
-          </div>
+          {!loading ? (
+            <div className="flex flex-col items-end gap-1">
+              <SakugaButton
+                ref={addBtnRef}
+                variant="primary"
+                disabled={usage.preset_count >= usage.max_presets}
+                onClick={() => setAddOpen(true)}
+              >
+                + Tambah Preset
+              </SakugaButton>
+              {usage.preset_count >= usage.max_presets ? (
+                <span className="text-xs font-semibold text-[var(--vk-color-muted)]">
+                  Batas {usage.max_presets} preset tercapai. Hapus preset lama untuk menambah.
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {feedback ? (
@@ -369,7 +375,10 @@ export function PresetsWorkspace() {
               Unggah logo PNG transparan, JPG, atau WebP pertama Anda agar
               langsung tersedia di Editor Gambar dan Editor Video.
             </p>
-            <SakugaButton variant="primary" onClick={() => setAddOpen(true)}>
+            <SakugaButton
+              variant="primary"
+              onClick={() => setAddOpen(true)}
+            >
               + Unggah Preset Baru
             </SakugaButton>
           </CelMotionCard>
@@ -395,23 +404,32 @@ export function PresetsWorkspace() {
                     backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
                   }}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.preview_url}
-                    alt={item.name}
-                    width={item.width}
-                    height={item.height}
-                    className="max-h-24 w-auto object-contain"
-                  />
+                  {item.preview_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.preview_url}
+                      alt={item.name}
+                      width={item.width}
+                      height={item.height}
+                      className="max-h-24 w-auto object-contain"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-1.5 text-center text-[#C9C3E6]">
+                      <ImageIcon className="h-7 w-7" aria-hidden="true" />
+                      <span className="text-[11px] font-semibold">
+                        Pratinjau tidak tersedia
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <ScrollWordHeading
-                    as="h2"
+                  <h2
                     className="truncate text-base font-extrabold"
+                    style={{ fontFamily: "var(--vk-font-display)" }}
                   >
                     {item.name}
-                  </ScrollWordHeading>
+                  </h2>
                   {item.is_default ? (
                     <span className="inline-flex items-center gap-1 rounded-full border-2 border-[var(--vk-color-border)] bg-[#FFE4F1] px-2.5 py-0.5 text-xs font-extrabold text-[#1D1A4A]">
                       <Star className="h-3 w-3 text-[#FF5FA8]" aria-hidden="true" />
@@ -607,7 +625,7 @@ export function PresetsWorkspace() {
               type="button"
               disabled={modalBusy}
               onClick={() => void handleConfirmDelete()}
-              className="min-h-11 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-danger)] px-4 text-xs font-extrabold text-white"
+              className="min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-4 text-xs font-extrabold text-[var(--vk-color-danger-contrast)]"
             >
               {modalBusy ? "Menghapus..." : "Hapus Preset"}
             </button>

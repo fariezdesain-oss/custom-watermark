@@ -93,7 +93,9 @@ function createResultsHarness(initialUserId: string | null = "usr_owner") {
               .filter(
                 (r) =>
                   r.userId === activeUserId &&
-                  (r.status === "pending_upload" || r.status === "ready"),
+                  (r.status === "ready" ||
+                    (r.status === "pending_upload" &&
+                      r.expiresAt.getTime() > currentNow.getTime())),
               )
               .reduce((sum, r) => sum + r.fileSizeBytes + r.thumbnailSizeBytes, 0);
             return createWhereResult(() => [{ bytes }]);
@@ -440,5 +442,137 @@ describe("results-service & cron retention (T-017)", () => {
     expect(body.freed_bytes).toBe(104448);
     expect((await adapter.headObject(storageKey)).exists).toBe(false);
     expect((await adapter.headObject(thumbKey)).exists).toBe(false);
+  });
+
+  it("validates image format/mime match, empty ?limit=, real S3 contentLength, and rejects re-confirming ready results", async () => {
+    const { deps, adapter } = createResultsHarness("usr_owner");
+
+    const listEmptyLimit = await handleListResults(
+      new Request("http://localhost:3000/api/results?limit="),
+      deps,
+    );
+    expect(listEmptyLimit.status).toBe(200);
+
+    const mismatchRes = await handlePresignResult(
+      new Request("http://localhost:3000/api/results/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          media_type: "image",
+          original_filename: "foto.png",
+          output_format: "png",
+          mime_type: "image/jpeg",
+          file_size_bytes: 2048,
+          config_snapshot: DEFAULT_WATERMARK_CONFIG,
+        }),
+      }),
+      deps,
+    );
+    expect(mismatchRes.status).toBe(400);
+
+    const okPresign = await handlePresignResult(
+      new Request("http://localhost:3000/api/results/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          media_type: "image",
+          original_filename: "foto.png",
+          output_format: "png",
+          mime_type: "image/png",
+          file_size_bytes: 100,
+          thumbnail_size_bytes: 0,
+          config_snapshot: DEFAULT_WATERMARK_CONFIG,
+        }),
+      }),
+      deps,
+    );
+    expect(okPresign.status).toBe(200);
+    const okData = (await okPresign.json()) as {
+      result_id: string;
+      storage_key: string;
+    };
+
+    // Actual uploaded S3 file is 4096 bytes image/png (even though presign claimed 100)
+    adapter.seedObject(okData.storage_key, 4096, "image/png");
+    const firstConfirm = await handleConfirmResult(
+      new Request("http://localhost:3000/api/results/confirm", {
+        method: "POST",
+        body: JSON.stringify({ result_id: okData.result_id }),
+      }),
+      deps,
+    );
+    expect(firstConfirm.status).toBe(201);
+    const firstBody = (await firstConfirm.json()) as {
+      item: { file_size_bytes: number };
+    };
+    expect(firstBody.item.file_size_bytes).toBe(4096);
+
+    // Re-confirming an already-ready result to extend 30-day retention must fail (409)
+    const reconfirm = await handleConfirmResult(
+      new Request("http://localhost:3000/api/results/confirm", {
+        method: "POST",
+        body: JSON.stringify({ result_id: okData.result_id }),
+      }),
+      deps,
+    );
+    expect(reconfirm.status).toBe(409);
+  });
+
+  it("supports image/png thumbnail_mime_type fallback and expires pending_upload in 30 minutes (P1-2, P1-7)", async () => {
+    const { deps, adapter, rows, setNow } = createResultsHarness("usr_thumb");
+
+    const presignRes = await handlePresignResult(
+      new Request("http://localhost:3000/api/results/presign", {
+        method: "POST",
+        body: JSON.stringify({
+          media_type: "image",
+          original_filename: "safari-shot.png",
+          output_format: "png",
+          mime_type: "image/png",
+          file_size_bytes: 50_000,
+          thumbnail_size_bytes: 5_000,
+          thumbnail_mime_type: "image/png",
+          config_snapshot: DEFAULT_WATERMARK_CONFIG,
+        }),
+      }),
+      deps,
+    );
+    expect(presignRes.status).toBe(200);
+    const data = (await presignRes.json()) as {
+      result_id: string;
+      storage_key: string;
+      thumbnail_storage_key: string;
+      thumbnail_mime_type: string;
+    };
+    expect(data.thumbnail_mime_type).toBe("image/png");
+    expect(data.thumbnail_storage_key.endsWith(".png")).toBe(true);
+
+    const pendingRow = rows.find((r) => r.id === data.result_id)!;
+    expect(pendingRow.expiresAt.getTime() - pendingRow.createdAt.getTime()).toBe(
+      30 * 60 * 1000,
+    );
+
+    // Advance clock past 30 minutes without confirming: pending_upload no longer blocks quota
+    setNow(new Date(pendingRow.createdAt.getTime() + 31 * 60 * 1000));
+    const listAfterExpire = await handleListResults(
+      new Request("http://localhost:3000/api/results"),
+      deps,
+    );
+    const listData = (await listAfterExpire.json()) as {
+      usage: { used_bytes: number };
+    };
+    expect(listData.usage.used_bytes).toBe(0);
+
+    // Cron cleanup purges expired pending_upload
+    adapter.seedObject(data.storage_key, 50_000, "image/png");
+    adapter.seedObject(data.thumbnail_storage_key, 5_000, "image/png");
+    const cronRes = await handleCronCleanup(
+      new Request("http://localhost:3000/api/cron/cleanup", {
+        method: "GET",
+        headers: { authorization: "Bearer super-secret-cron-token" },
+      }),
+      deps,
+    );
+    expect(cronRes.status).toBe(200);
+    const cronBody = (await cronRes.json()) as { cleaned_count: number };
+    expect(cronBody.cleaned_count).toBe(1);
   });
 });

@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   MAX_RESULT_SAVE_BYTES,
+  PENDING_UPLOAD_TTL_MINUTES,
   RESULT_RETENTION_DAYS,
 } from "@/core/constants";
 import { watermarkConfigSchema } from "@/core/domain/watermark-config";
@@ -35,6 +36,8 @@ import {
   type StorageBrokerService,
 } from "@/server/storage/storage-broker";
 
+const MAX_PG_INT4 = 2_147_483_647;
+const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024;
 const uuidSchema = z.string().uuid("ID hasil tidak valid.");
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -42,7 +45,7 @@ export const listResultsQuerySchema = z.object({
   media_type: z.enum(["image", "video"]).optional(),
   q: z.string().trim().max(120).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(24),
-  offset: z.coerce.number().int().min(0).default(0),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 
 export const presignResultSchema = z
@@ -63,12 +66,22 @@ export const presignResultSchema = z
       .number()
       .int()
       .min(0, "Ukuran thumbnail tidak valid.")
-      .max(5 * 1024 * 1024, "Thumbnail maksimal 5 MB.")
+      .max(MAX_THUMBNAIL_BYTES, "Thumbnail maksimal 5 MB.")
       .optional()
       .default(0),
-    width: z.number().int().positive().nullable().optional(),
-    height: z.number().int().positive().nullable().optional(),
-    duration_seconds: z.number().nonnegative().nullable().optional(),
+    thumbnail_mime_type: z
+      .enum(["image/webp", "image/png"])
+      .optional()
+      .default("image/webp"),
+    width: z.number().int().positive().max(MAX_PG_INT4).nullable().optional(),
+    height: z.number().int().positive().max(MAX_PG_INT4).nullable().optional(),
+    duration_seconds: z
+      .number()
+      .finite()
+      .nonnegative()
+      .max(99_999_999)
+      .nullable()
+      .optional(),
     watermark_id: uuidSchema.nullable().optional(),
     config_snapshot: watermarkConfigSchema,
   })
@@ -81,10 +94,21 @@ export const presignResultSchema = z
           path: ["mime_type"],
         });
       }
-    } else if (val.output_format === "mp4" || val.mime_type === "video/mp4") {
+      return;
+    }
+
+    const expectedMimeByFormat: Record<string, string> = {
+      jpg: "image/jpeg",
+      png: "image/png",
+      webp: "image/webp",
+    };
+    if (
+      val.output_format === "mp4" ||
+      expectedMimeByFormat[val.output_format] !== val.mime_type
+    ) {
       ctx.addIssue({
         code: "custom",
-        message: "Hasil gambar harus berformat JPG, PNG, atau WebP.",
+        message: "Format gambar dan tipe MIME hasil harus sesuai (JPG/PNG/WebP).",
         path: ["mime_type"],
       });
     }
@@ -96,6 +120,7 @@ export const confirmResultSchema = z.object({
 
 export interface ResultHistoryItem {
   id: string;
+  watermark_id: string | null;
   media_type: "image" | "video";
   original_filename: string;
   output_format: string;
@@ -181,6 +206,7 @@ async function serializeResultRow(
 
   return {
     id: row.id,
+    watermark_id: row.watermarkId ?? null,
     media_type: row.mediaType === "video" ? "video" : "image",
     original_filename: row.originalFilename,
     output_format: row.outputFormat,
@@ -234,10 +260,10 @@ export async function handleListResults(
     const { user } = await resolved.requireUser(request.headers);
     const url = new URL(request.url);
     const parsedQuery = listResultsQuerySchema.parse({
-      media_type: url.searchParams.get("media_type") ?? undefined,
-      q: url.searchParams.get("q") ?? undefined,
-      limit: url.searchParams.get("limit") ?? undefined,
-      offset: url.searchParams.get("offset") ?? undefined,
+      media_type: url.searchParams.get("media_type") || undefined,
+      q: url.searchParams.get("q") || undefined,
+      limit: url.searchParams.get("limit") || undefined,
+      offset: url.searchParams.get("offset") || undefined,
     });
 
     const nowDate = resolved.now();
@@ -335,25 +361,28 @@ export async function handlePresignResult(
     }
 
     const broker = requireStorageBroker(resolved.broker);
-    const [resultUpload, thumbUpload] = await Promise.all([
-      broker.issueUploadUrl({
-        folder: "results",
-        userId: user.id,
-        mimeType: parsed.mime_type,
-      }),
-      broker.issueUploadUrl({
-        folder: "thumbnails",
-        userId: user.id,
-        mimeType: "image/webp",
-      }),
-    ]);
+    const hasThumbnail = parsed.thumbnail_size_bytes > 0;
+    const resultUpload = await broker.issueUploadUrl({
+      folder: "results",
+      userId: user.id,
+      mimeType: parsed.mime_type,
+    });
+    const thumbUpload = hasThumbnail
+      ? await broker.issueUploadUrl({
+          folder: "thumbnails",
+          userId: user.id,
+          mimeType: parsed.thumbnail_mime_type,
+        })
+      : null;
 
     assertUserOwnedStorageKey(resultUpload.storageKey, "results", user.id);
-    assertUserOwnedStorageKey(thumbUpload.storageKey, "thumbnails", user.id);
+    if (thumbUpload) {
+      assertUserOwnedStorageKey(thumbUpload.storageKey, "thumbnails", user.id);
+    }
 
     const nowDate = resolved.now();
-    const expiresAt = new Date(
-      nowDate.getTime() + RESULT_RETENTION_DAYS * DAY_MS,
+    const pendingExpiresAt = new Date(
+      nowDate.getTime() + PENDING_UPLOAD_TTL_MINUTES * 60 * 1000,
     );
     const resultId = randomUUID();
 
@@ -366,7 +395,7 @@ export async function handlePresignResult(
       outputFormat: parsed.output_format,
       mimeType: parsed.mime_type,
       storageKey: resultUpload.storageKey,
-      thumbnailStorageKey: thumbUpload.storageKey,
+      thumbnailStorageKey: thumbUpload?.storageKey ?? null,
       fileSizeBytes: parsed.file_size_bytes,
       thumbnailSizeBytes: parsed.thumbnail_size_bytes,
       width: parsed.width ?? null,
@@ -378,7 +407,7 @@ export async function handlePresignResult(
       configSnapshot: parsed.config_snapshot,
       status: "pending_upload",
       createdAt: nowDate,
-      expiresAt,
+      expiresAt: pendingExpiresAt,
     });
 
     return apiOk(
@@ -386,8 +415,9 @@ export async function handlePresignResult(
         result_id: resultId,
         storage_key: resultUpload.storageKey,
         upload_url: resultUpload.uploadUrl,
-        thumbnail_storage_key: thumbUpload.storageKey,
-        thumbnail_upload_url: thumbUpload.uploadUrl,
+        thumbnail_storage_key: thumbUpload?.storageKey ?? null,
+        thumbnail_upload_url: thumbUpload?.uploadUrl ?? "",
+        thumbnail_mime_type: parsed.thumbnail_mime_type,
         expires_in_seconds: resultUpload.expiresInSeconds,
       },
       200,
@@ -431,6 +461,14 @@ export async function handleConfirmResult(
       );
     }
 
+    if (existing.status !== "pending_upload") {
+      throw new ApiHttpError(
+        409,
+        "RESULT_ALREADY_CONFIRMED",
+        "Riwayat hasil ini sudah pernah dikonfirmasi.",
+      );
+    }
+
     const broker = requireStorageBroker(resolved.broker);
     assertUserOwnedStorageKey(existing.storageKey, "results", user.id);
     const resultMeta = await broker.verifyUserObjectExists({
@@ -438,28 +476,105 @@ export async function handleConfirmResult(
       userId: user.id,
       storageKey: existing.storageKey,
     });
-    if (
-      typeof resultMeta.contentLength === "number" &&
-      resultMeta.contentLength > MAX_RESULT_SAVE_BYTES
-    ) {
-      throw new ApiHttpError(
-        413,
-        "RESULT_TOO_LARGE",
-        "Ukuran file hasil di storage melebihi batas 100 MB.",
-      );
-    }
 
-    if (existing.thumbnailStorageKey && existing.thumbnailSizeBytes > 0) {
-      assertUserOwnedStorageKey(
-        existing.thumbnailStorageKey,
-        "thumbnails",
-        user.id,
-      );
-      await broker.verifyUserObjectExists({
-        folder: "thumbnails",
-        userId: user.id,
-        storageKey: existing.thumbnailStorageKey,
-      });
+    const cleanupRejectedResult = async () => {
+      await Promise.allSettled([
+        broker.deleteUserObject({
+          folder: "results",
+          userId: user.id,
+          storageKey: existing.storageKey,
+        }),
+        ...(existing.thumbnailStorageKey
+          ? [
+              broker.deleteUserObject({
+                folder: "thumbnails",
+                userId: user.id,
+                storageKey: existing.thumbnailStorageKey,
+              }),
+            ]
+          : []),
+      ]);
+      await resolved.db
+        .delete(results)
+        .where(and(eq(results.id, existing.id), eq(results.userId, user.id)))
+        .catch(() => undefined);
+    };
+
+    let actualFileBytes = Number(existing.fileSizeBytes);
+    let actualThumbBytes = Number(existing.thumbnailSizeBytes);
+
+    try {
+      const uploadedMime = resultMeta.contentType?.split(";")[0]?.trim().toLowerCase();
+      if (uploadedMime && uploadedMime !== existing.mimeType) {
+        throw new ApiHttpError(
+          400,
+          "MIME_MISMATCH",
+          "Tipe file hasil yang diunggah tidak sesuai format yang didaftarkan.",
+        );
+      }
+
+      if (typeof resultMeta.contentLength === "number") {
+        if (resultMeta.contentLength <= 0) {
+          throw new ApiHttpError(400, "INVALID_FILE_SIZE", "File hasil di storage kosong.");
+        }
+        if (resultMeta.contentLength > MAX_RESULT_SAVE_BYTES) {
+          throw new ApiHttpError(
+            413,
+            "RESULT_TOO_LARGE",
+            "Ukuran file hasil di storage melebihi batas 100 MB.",
+          );
+        }
+        actualFileBytes = resultMeta.contentLength;
+      }
+
+      if (existing.thumbnailStorageKey && existing.thumbnailSizeBytes > 0) {
+        assertUserOwnedStorageKey(
+          existing.thumbnailStorageKey,
+          "thumbnails",
+          user.id,
+        );
+        const thumbMeta = await broker.verifyUserObjectExists({
+          folder: "thumbnails",
+          userId: user.id,
+          storageKey: existing.thumbnailStorageKey,
+        });
+        const thumbMime = thumbMeta.contentType?.split(";")[0]?.trim().toLowerCase();
+        if (thumbMime && thumbMime !== "image/webp" && thumbMime !== "image/png") {
+          throw new ApiHttpError(
+            400,
+            "INVALID_THUMBNAIL_MIME",
+            "Format thumbnail di storage tidak didukung.",
+          );
+        }
+        if (typeof thumbMeta.contentLength === "number") {
+          if (thumbMeta.contentLength > MAX_THUMBNAIL_BYTES) {
+            throw new ApiHttpError(
+              413,
+              "THUMBNAIL_TOO_LARGE",
+              "Ukuran thumbnail di storage melebihi 5 MB.",
+            );
+          }
+          actualThumbBytes = thumbMeta.contentLength;
+        }
+      }
+
+      const reservedBytes =
+        Number(existing.fileSizeBytes) + Number(existing.thumbnailSizeBytes);
+      const actualTotalBytes = actualFileBytes + actualThumbBytes;
+      if (actualTotalBytes > reservedBytes) {
+        const usageBefore = await getUserQuotaUsage(user.id, resolved.db);
+        const projected = usageBefore.usedBytes - reservedBytes + actualTotalBytes;
+        if (projected > usageBefore.storageQuotaBytes) {
+          throw new ApiHttpError(
+            409,
+            "STORAGE_QUOTA_EXCEEDED",
+            "Kuota penyimpanan akun 250 MB tidak mencukupi untuk ukuran file aktual.",
+          );
+        }
+      }
+    } catch (innerError) {
+      await cleanupRejectedResult();
+      throw innerError;
     }
 
     const nowDate = resolved.now();
@@ -471,6 +586,8 @@ export async function handleConfirmResult(
       .update(results)
       .set({
         status: "ready",
+        fileSizeBytes: actualFileBytes,
+        thumbnailSizeBytes: actualThumbBytes,
         expiresAt,
       })
       .where(
@@ -478,7 +595,13 @@ export async function handleConfirmResult(
       )
       .returning();
 
-    const row = updated ?? { ...existing, status: "ready", expiresAt };
+    const row = updated ?? {
+      ...existing,
+      status: "ready",
+      fileSizeBytes: actualFileBytes,
+      thumbnailSizeBytes: actualThumbBytes,
+      expiresAt,
+    };
     const [item, usage] = await Promise.all([
       serializeResultRow(row, user.id, broker, nowDate),
       getUserQuotaUsage(user.id, resolved.db),

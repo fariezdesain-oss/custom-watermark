@@ -417,4 +417,102 @@ describe("Watermark Preset CRUD API (T-015)", () => {
     expect(deleteRes.status).toBe(404);
     expect(intruderDeps).toBeDefined();
   });
+
+  it("enforces real S3 contentLength and contentType on handleConfirmWatermark and cleans up rejected uploads", async () => {
+    const { deps, adapter } = createTestWatermarkHarness("usr_owner");
+    const validKey = buildUserObjectKey("watermarks", "usr_owner", "png");
+
+    // Client claims 1 KB PNG, but uploaded 15 MB SVG/HTML
+    adapter.seedObject(validKey, MAX_PRESET_FILE_BYTES + 1024, "image/svg+xml");
+    const badConfirm = await handleConfirmWatermark(
+      new Request("http://localhost/api/watermarks/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          storage_key: validKey,
+          name: "Fake Size",
+          mime_type: "image/png",
+          file_size_bytes: 1024,
+          width: 100,
+          height: 100,
+        }),
+      }),
+      deps,
+    );
+    expect(badConfirm.status).toBeGreaterThanOrEqual(400);
+    expect(adapter.hasObject(validKey)).toBe(false);
+
+    // Valid PNG where client lied about file_size_bytes (claimed 10 bytes, actual 8192 bytes)
+    adapter.seedObject(validKey, 8192, "image/png");
+    const realSizeConfirm = await handleConfirmWatermark(
+      new Request("http://localhost/api/watermarks/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          storage_key: validKey,
+          name: "Real Size",
+          mime_type: "image/png",
+          file_size_bytes: 10,
+          width: 100,
+          height: 100,
+        }),
+      }),
+      deps,
+    );
+    expect(realSizeConfirm.status).toBe(201);
+    const body = (await realSizeConfirm.json()) as { item: { file_size_bytes: number } };
+    expect(body.item.file_size_bytes).toBe(8192);
+  });
+
+  it("preserves existing R2/S3 object when a replayed confirm triggers duplicate storage_key conflict (P0-1)", async () => {
+    const { deps, adapter, presetRows } = createTestWatermarkHarness("usr_owner");
+    const validKey = buildUserObjectKey("watermarks", "usr_owner", "png");
+    adapter.seedObject(validKey, 4096, "image/png");
+
+    const firstRes = await handleConfirmWatermark(
+      new Request("http://localhost/api/watermarks/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          storage_key: validKey,
+          name: "Logo Aktif",
+          mime_type: "image/png",
+          file_size_bytes: 4096,
+          width: 200,
+          height: 100,
+        }),
+      }),
+      deps,
+    );
+    expect(firstRes.status).toBe(201);
+    expect(presetRows).toHaveLength(1);
+
+    // Simulate PostgreSQL unique violation (23505) on replayed insert
+    const originalInsert = deps.db.insert;
+    (deps.db as unknown as { insert: unknown }).insert = vi.fn(() => ({
+      values: vi.fn(() => ({
+        returning: vi.fn(async () => {
+          throw Object.assign(new Error("duplicate key value violates unique constraint"), {
+            code: "23505",
+          });
+        }),
+      })),
+    }));
+
+    const replayRes = await handleConfirmWatermark(
+      new Request("http://localhost/api/watermarks/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          storage_key: validKey,
+          name: "Logo Aktif",
+          mime_type: "image/png",
+          file_size_bytes: 4096,
+          width: 200,
+          height: 100,
+        }),
+      }),
+      deps,
+    );
+    (deps.db as unknown as { insert: unknown }).insert = originalInsert;
+
+    expect(replayRes.status).toBe(409);
+    expect(adapter.hasObject(validKey)).toBe(true);
+  });
 });

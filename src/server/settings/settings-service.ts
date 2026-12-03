@@ -2,6 +2,18 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  WATERMARK_MARGIN_MAX,
+  WATERMARK_MARGIN_MIN,
+  WATERMARK_OPACITY_MAX,
+  WATERMARK_OPACITY_MIN,
+  WATERMARK_ROTATION_MAX,
+  WATERMARK_ROTATION_MIN,
+  WATERMARK_SCALE_MAX,
+  WATERMARK_SCALE_MIN,
+  WATERMARK_TILE_SPACING_MAX,
+  WATERMARK_TILE_SPACING_MIN,
+} from "@/core/constants";
+import {
   DEFAULT_CLIENT_SETTINGS,
   type ClientSettingsPayload,
   type ClientSettingsSnapshot,
@@ -20,6 +32,7 @@ import {
   type AuthenticatedSession,
 } from "@/server/auth/session";
 import {
+  executeAtomicBatch,
   getDb,
   profiles,
   user as authUserTable,
@@ -58,29 +71,29 @@ export const patchSettingsSchema = z
     default_y_ratio: z.number().min(0).max(1).optional(),
     default_scale_percent: z
       .number()
-      .min(5, "Ukuran watermark default minimal 5%.")
-      .max(80, "Ukuran watermark default maksimal 80%.")
+      .min(WATERMARK_SCALE_MIN, `Ukuran watermark default minimal ${WATERMARK_SCALE_MIN}%.`)
+      .max(WATERMARK_SCALE_MAX, `Ukuran watermark default maksimal ${WATERMARK_SCALE_MAX}%.`)
       .optional(),
     default_opacity: z
       .number()
       .int("Opacity harus berupa bilangan bulat.")
-      .min(1, "Opacity minimal 1%.")
-      .max(100, "Opacity maksimal 100%.")
+      .min(WATERMARK_OPACITY_MIN, `Opacity minimal ${WATERMARK_OPACITY_MIN}%.`)
+      .max(WATERMARK_OPACITY_MAX, `Opacity maksimal ${WATERMARK_OPACITY_MAX}%.`)
       .optional(),
     default_margin_percent: z
       .number()
-      .min(0, "Margin minimal 0%.")
-      .max(25, "Margin maksimal 25%.")
+      .min(WATERMARK_MARGIN_MIN, `Margin minimal ${WATERMARK_MARGIN_MIN}%.`)
+      .max(WATERMARK_MARGIN_MAX, `Margin maksimal ${WATERMARK_MARGIN_MAX}%.`)
       .optional(),
     default_rotation_deg: z
       .number()
-      .min(-180, "Rotasi minimal -180 derajat.")
-      .max(180, "Rotasi maksimal 180 derajat.")
+      .min(WATERMARK_ROTATION_MIN, `Rotasi minimal ${WATERMARK_ROTATION_MIN} derajat.`)
+      .max(WATERMARK_ROTATION_MAX, `Rotasi maksimal ${WATERMARK_ROTATION_MAX} derajat.`)
       .optional(),
     default_tile_spacing_percent: z
       .number()
-      .min(5, "Jarak tile minimal 5%.")
-      .max(200, "Jarak tile maksimal 200%.")
+      .min(WATERMARK_TILE_SPACING_MIN, `Jarak tile minimal ${WATERMARK_TILE_SPACING_MIN}%.`)
+      .max(WATERMARK_TILE_SPACING_MAX, `Jarak tile maksimal ${WATERMARK_TILE_SPACING_MAX}%.`)
       .optional(),
     default_image_format: exportImageFormatSchema.optional(),
   })
@@ -355,10 +368,36 @@ export async function handlePatchSettings(
       settingsUpdate.defaultImageFormat = parsed.default_image_format;
     }
 
-    await deps.db
-      .update(userSettings)
-      .set(settingsUpdate)
-      .where(eq(userSettings.userId, user.id));
+    const updateQueries: unknown[] = [
+      deps.db
+        .update(userSettings)
+        .set(settingsUpdate)
+        .where(eq(userSettings.userId, user.id)),
+    ];
+
+    if (parsed.default_watermark_id !== undefined) {
+      updateQueries.push(
+        deps.db
+          .update(watermarks)
+          .set({ isDefault: false, updatedAt: now })
+          .where(eq(watermarks.userId, user.id)),
+      );
+      if (parsed.default_watermark_id !== null) {
+        updateQueries.push(
+          deps.db
+            .update(watermarks)
+            .set({ isDefault: true, updatedAt: now })
+            .where(
+              and(
+                eq(watermarks.id, parsed.default_watermark_id),
+                eq(watermarks.userId, user.id),
+              ),
+            ),
+        );
+      }
+    }
+
+    await executeAtomicBatch(deps.db, updateQueries);
 
     const snapshot = await loadAccountSettingsSnapshot(
       {

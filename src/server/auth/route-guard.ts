@@ -22,17 +22,78 @@ export function isProtectedPath(pathname: string): boolean {
  * Normalizes a post-login redirect path, preventing open redirects and stripping
  * any legacy guest-mode query parameters.
  */
+function isSafeLocalPathname(candidate: string): boolean {
+  if (
+    !candidate.startsWith("/") ||
+    candidate.startsWith("//") ||
+    candidate.startsWith("/\\") ||
+    candidate.includes("\\") ||
+    /[\u0000-\u001f\u007f]/.test(candidate)
+  ) {
+    return false;
+  }
+  try {
+    const decoded = decodeURIComponent(candidate);
+    if (
+      decoded.startsWith("//") ||
+      decoded.startsWith("/\\") ||
+      decoded.includes("\\") ||
+      /[\u0000-\u001f\u007f]/.test(decoded)
+    ) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  return true;
+}
+
 export function sanitizeNextPath(pathname: string, search = ""): string {
-  const safePath =
-    pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/editor";
-  if (!search) {
-    return safePath;
+  let rawPath = pathname;
+  let rawSearch = search;
+
+  if (!rawSearch && rawPath.includes("?")) {
+    const qIdx = rawPath.indexOf("?");
+    rawSearch = rawPath.slice(qIdx);
+    rawPath = rawPath.slice(0, qIdx);
   }
 
-  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-  params.delete("guest");
-  const serialized = params.toString();
-  return serialized ? `${safePath}?${serialized}` : safePath;
+  if (!isSafeLocalPathname(rawPath)) {
+    return "/editor";
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(`${rawPath}${rawSearch}`, "http://localhost");
+  } catch {
+    return "/editor";
+  }
+
+  if (parsed.origin !== "http://localhost" || !isSafeLocalPathname(parsed.pathname)) {
+    return "/editor";
+  }
+
+  parsed.searchParams.delete("guest");
+  const serialized = parsed.searchParams.toString();
+  return serialized ? `${parsed.pathname}?${serialized}` : parsed.pathname;
+}
+
+/**
+ * Rebuilds an editor path preserving optional `preset` and `config` query parameters.
+ */
+export function buildEditorPathWithQuery(
+  basePath: string,
+  params: { preset?: string; config?: string },
+): string {
+  const query = new URLSearchParams();
+  if (typeof params.preset === "string" && params.preset) {
+    query.set("preset", params.preset);
+  }
+  if (typeof params.config === "string" && params.config) {
+    query.set("config", params.config);
+  }
+  const serialized = query.toString();
+  return serialized ? `${basePath}?${serialized}` : basePath;
 }
 
 /**

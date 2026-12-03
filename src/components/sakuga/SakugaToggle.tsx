@@ -50,12 +50,15 @@ export function SakugaToggle({
     };
   }, []);
 
-  // Setting el.checked via effect jumps to settled frame without animation & stays hydration-safe.
+  // Use attribute toggling so pre-upgrade elements never acquire an own-property shadowing prototype setters.
   useEffect(() => {
     const el = toggleRef.current;
     if (!el) return;
-    if (Boolean(el.checked) !== checked) {
-      el.checked = checked;
+    if (Object.prototype.hasOwnProperty.call(el, "checked")) {
+      delete (el as unknown as Record<string, unknown>).checked;
+    }
+    if (el.hasAttribute("checked") !== checked || Boolean(el.checked) !== checked) {
+      el.toggleAttribute("checked", checked);
     }
   }, [checked]);
 

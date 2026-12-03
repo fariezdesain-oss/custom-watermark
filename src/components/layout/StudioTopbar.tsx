@@ -111,7 +111,10 @@ export function StudioTopbar({
             className="flex flex-col gap-1.5"
           >
             {navItems.map((item) => {
-              const active = pathname === item.href;
+              const active =
+                item.href === "/editor"
+                  ? pathname === "/editor"
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}

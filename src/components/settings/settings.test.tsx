@@ -132,4 +132,24 @@ describe("SettingsWorkspace (/settings) T-019", () => {
       expect(pushMock).toHaveBeenCalledWith("/login");
     });
   });
+
+  it("menolak simpan pengaturan saat nama tampilan akun dikosongkan (< 2 karakter)", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(INITIAL_SNAPSHOT), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SettingsWorkspace initialSnapshot={INITIAL_SNAPSHOT} />);
+
+    const nameInput = screen.getByLabelText("Nama Tampilan Akun");
+    fireEvent.change(nameInput, { target: { value: "   " } });
+    fireEvent.click(screen.getByText("Simpan Pengaturan Default"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Nama tampilan akun minimal 2 karakter."),
+      ).toBeTruthy();
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

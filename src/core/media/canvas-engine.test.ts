@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_WATERMARK_CONFIG } from "@/core/domain/watermark-config";
 import {
+  defaultDecodeImage,
   renderWatermarkOverlayPng,
   renderWatermarkedImage,
   type Canvas2DContextLike,
@@ -13,6 +14,7 @@ function createFakeCanvasDeps() {
     width: number;
     height: number;
     drawCalls: number;
+    fillRectCalls: Array<{ x: number; y: number; w: number; h: number; fillStyle: string }>;
     mimeTypes: string[];
     cleaned: boolean;
   }> = [];
@@ -25,6 +27,7 @@ function createFakeCanvasDeps() {
         width,
         height,
         drawCalls: 0,
+        fillRectCalls: [] as Array<{ x: number; y: number; w: number; h: number; fillStyle: string }>,
         mimeTypes: [] as string[],
         cleaned: false,
       };
@@ -36,6 +39,16 @@ function createFakeCanvasDeps() {
         restore: vi.fn(),
         translate: vi.fn(),
         rotate: vi.fn(),
+        fillStyle: "#000000",
+        fillRect: vi.fn((x: number, y: number, w: number, h: number) => {
+          record.fillRectCalls.push({
+            x,
+            y,
+            w,
+            h,
+            fillStyle: String(ctx.fillStyle ?? ""),
+          });
+        }),
         drawImage: vi.fn(() => {
           record.drawCalls += 1;
         }),
@@ -136,5 +149,83 @@ describe("CanvasWatermarkEngine (T-009)", () => {
     await expect(
       renderWatermarkedImage(badFile, watermarkPng, DEFAULT_WATERMARK_CONFIG, deps),
     ).rejects.toThrow(/JPG, PNG, atau WebP/);
+  });
+
+  it("fills white #FFFFFF backdrop before JPEG export and rejects 0x0 decoded bitmaps", async () => {
+    const { deps, createdCanvases } = createFakeCanvasDeps();
+    await renderWatermarkedImage(
+      new Blob(["png"], { type: "image/png" }),
+      watermarkPng,
+      { ...DEFAULT_WATERMARK_CONFIG, imageFormat: "jpg" },
+      deps,
+    );
+    expect(createdCanvases[0]?.fillRectCalls).toEqual([
+      { x: 0, y: 0, w: 400, h: 200, fillStyle: "#FFFFFF" },
+    ]);
+
+    const zeroDeps: CanvasEngineDeps = {
+      ...deps,
+      decodeImage: vi.fn(async () => ({ width: 0, height: 0, close: vi.fn() })),
+    };
+    await expect(
+      renderWatermarkedImage(sourceJpg, watermarkPng, DEFAULT_WATERMARK_CONFIG, zeroDeps),
+    ).rejects.toThrow(/dimensi/i);
+  });
+
+  it("returns an actual HTMLImageElement from defaultDecodeImage fallback when createImageBitmap is absent (P0-4)", async () => {
+    const origCreateImageBitmap = globalThis.createImageBitmap;
+    const origImage = globalThis.Image;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+
+    class FakeImage {
+      naturalWidth = 640;
+      naturalHeight = 360;
+      width = 0;
+      height = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private _src = "";
+      get src() {
+        return this._src;
+      }
+      set src(val: string) {
+        this._src = val;
+        if (val) {
+          queueMicrotask(() => this.onload?.());
+        }
+      }
+    }
+
+    Object.defineProperty(globalThis, "createImageBitmap", {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, "Image", {
+      value: FakeImage,
+      configurable: true,
+    });
+    URL.createObjectURL = vi.fn(() => "blob:mock-image");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const decoded = await defaultDecodeImage(new Blob(["img"], { type: "image/png" }));
+      expect(decoded).toBeInstanceOf(FakeImage);
+      expect(decoded.width).toBe(640);
+      expect(decoded.height).toBe(360);
+      decoded.close?.();
+      expect((decoded as unknown as FakeImage).src).toBe("");
+    } finally {
+      Object.defineProperty(globalThis, "createImageBitmap", {
+        value: origCreateImageBitmap,
+        configurable: true,
+      });
+      Object.defineProperty(globalThis, "Image", {
+        value: origImage,
+        configurable: true,
+      });
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
   });
 });

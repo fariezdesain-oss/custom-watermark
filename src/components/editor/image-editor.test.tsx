@@ -12,7 +12,8 @@ describe("ImageEditorWorkspace (T-011)", () => {
 
     expect(html).toContain("Editor Watermark Gambar");
     expect(html).toContain("Pilih Gambar");
-    expect(html).toContain("Upload Logo");
+    expect(html).toContain("Pilih Watermark");
+    expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain("<sakuga-slider");
     expect(html).toContain("<sakuga-button");
     expect(html).toContain("Export &amp; Download Gambar");

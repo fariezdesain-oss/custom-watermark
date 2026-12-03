@@ -16,6 +16,8 @@
   --vk-color-success: #15803D;
   --vk-color-warning: #B45309;
   --vk-color-danger: #B91C1C;
+  --vk-color-danger-bg: #B91C1C;
+  --vk-color-danger-contrast: #FFFFFF;
   --vk-halftone-dot: rgba(143, 141, 247, 0.22);
 
   --vk-font-display: var(--font-display), "Space Grotesk", system-ui, sans-serif;
@@ -59,6 +61,16 @@
   );
   --brand-sparkle-fill: #6b62f6;
   --cel-press-active-bg: #ffe4f1;
+  --stage-checker-bg: #FFF8F3;
+  --stage-checker-tile: #EAE4F7;
+  --stage-empty-bg: #FFFFFF;
+  --stage-icon-bg: #FFE4F1;
+  --stage-icon-fg: #1D1A4A;
+  --stage-icon-border: #1D1A4A;
+  --hero-panel-border: #C5BEF5;
+  --hero-header-filename: #1D1A4A;
+  --hero-header-accent: #BE185D;
+  --hero-artwork-border: #1D1A4A;
 }
 
 :root[data-theme="dark"] {
@@ -75,6 +87,8 @@
   --vk-color-success: #4ADE80;
   --vk-color-warning: #FBBF24;
   --vk-color-danger: #F87171;
+  --vk-color-danger-bg: #B91C1C;
+  --vk-color-danger-contrast: #FFFFFF;
   --vk-halftone-dot: rgba(143, 141, 247, 0.14);
 
   --sk-card: #1D1A4A;
@@ -106,6 +120,16 @@
   );
   --brand-sparkle-fill: #b8b3ff;
   --cel-press-active-bg: #332c78;
+  --stage-checker-bg: #1D1A4A;
+  --stage-checker-tile: #27235E;
+  --stage-empty-bg: #262259;
+  --stage-icon-bg: #1D1A4A;
+  --stage-icon-fg: #FF5FA8;
+  --stage-icon-border: #FF5FA8;
+  --hero-panel-border: #49428A;
+  --hero-header-filename: #FDE68A;
+  --hero-header-accent: #F9A8D4;
+  --hero-artwork-border: #FFFFFF;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -117,6 +141,11 @@
     --vk-color-text: #FFF8F3;
     --vk-color-muted: #C9C3E6;
     --vk-color-border: #8F8DF7;
+    --vk-color-success: #4ADE80;
+    --vk-color-warning: #FBBF24;
+    --vk-color-danger: #F87171;
+    --vk-color-danger-bg: #B91C1C;
+    --vk-color-danger-contrast: #FFFFFF;
     --vk-halftone-dot: rgba(143, 141, 247, 0.14);
     --sk-card: #1D1A4A;
     --sk-ink: #FFF8F3;
@@ -140,6 +169,16 @@
     );
     --brand-sparkle-fill: #b8b3ff;
     --cel-press-active-bg: #332c78;
+    --stage-checker-bg: #1D1A4A;
+    --stage-checker-tile: #27235E;
+    --stage-empty-bg: #262259;
+    --stage-icon-bg: #1D1A4A;
+    --stage-icon-fg: #FF5FA8;
+    --stage-icon-border: #FF5FA8;
+    --hero-panel-border: #49428A;
+    --hero-header-filename: #FDE68A;
+    --hero-header-accent: #F9A8D4;
+    --hero-artwork-border: #FFFFFF;
   }
 }
 
@@ -149,35 +188,37 @@
   box-sizing: border-box;
 }
 
-html {
-  margin: 0;
-  padding: 0;
-  background-color: var(--vk-color-bg);
-  overflow-x: clip;
-}
+@layer base {
+  html {
+    margin: 0;
+    padding: 0;
+    background-color: var(--vk-color-bg);
+    overflow-x: clip;
+  }
 
-body {
-  margin: 0;
-  padding: 0;
-  position: relative;
-  z-index: 0;
-  background-color: transparent;
-  color: var(--vk-color-text);
-  font-family: var(--vk-font-body);
-  font-size: 14px;
-  line-height: 1.55;
-  -webkit-font-smoothing: antialiased;
-  overflow-x: clip;
-}
+  body {
+    margin: 0;
+    padding: 0;
+    position: relative;
+    z-index: 0;
+    background-color: transparent;
+    color: var(--vk-color-text);
+    font-family: var(--vk-font-body);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
 
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--vk-font-display);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--vk-color-text);
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--vk-font-display);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--vk-color-text);
+  }
 }
 
 .anime-halftone-bg {
@@ -375,6 +416,22 @@ sakuga-button.sakuga-btn-compact {
   margin-block: -5px;
 }
 
+sakuga-button.sakuga-btn-mini {
+  --sk-bw: 2.5px;
+  --sk-r: 12px;
+  --sk-sh: 3px 4px 0 var(--sk-soft);
+  --sk-btn-sh: var(--sk-sh);
+  --sk-alt-sh: var(--sk-sh);
+}
+
+sakuga-button.sakuga-btn-mini::part(button) {
+  min-height: 44px;
+  padding: 9px 18px;
+  font-size: 14px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
 sakuga-button.w-full,
 sakuga-button[data-full="true"] {
   display: block;
@@ -384,6 +441,9 @@ sakuga-button[data-full="true"] {
 sakuga-slider {
   display: block;
   width: 100%;
+  margin-top: 34px;
+  padding-inline: 10px;
+  box-sizing: border-box;
   --sk-slider-width: 100%;
 }
 
@@ -391,23 +451,45 @@ sakuga-slider {
   display: flex;
   justify-content: center;
   width: 100%;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
   --sk-progress-width: min(100%, 400px);
 }
 
 .sakuga-progress-field-compact sakuga-progress {
-  width: var(--sk-progress-width, 400px);
-  max-width: 100%;
-  transform: scale(0.66);
+  width: min(128%, 880px);
+  max-width: none;
+  flex-shrink: 0;
+  transform: scale(0.72);
   transform-origin: top center;
-  margin-top: -26px;
-  margin-bottom: -62px;
+  margin-top: -12px;
+  margin-bottom: -48px;
+}
+
+@media (max-width: 639px) {
+  .sakuga-progress-field-compact sakuga-progress {
+    width: min(132%, 440px);
+    max-width: none;
+    flex-shrink: 0;
+    transform: scale(0.74);
+    margin-top: -10px;
+    margin-bottom: -46px;
+  }
 }
 
 sakuga-progress {
   display: block;
   max-width: 100%;
   overflow: visible;
+}
+
+/* Keep Sakuga VFX above cards/controls (z-auto & lg:z-20) while sliding cleanly under sticky stage (z-30) and topbar (z-40). */
+canvas.sakuga-fx {
+  z-index: 25 !important;
+}
+
+body:has([role="dialog"][aria-modal="true"]) canvas.sakuga-fx {
+  z-index: 2147483000 !important;
 }
 
 .sakuga-toggle-stage {

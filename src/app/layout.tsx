@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { KumoBackdrop } from "@/components/layout/KumoBackdrop";
 import { SmoothScrollProvider } from "@/components/motion/SmoothScrollProvider";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
@@ -7,25 +6,8 @@ import {
   THEME_INIT_SCRIPT,
   ThemeProvider,
 } from "@/components/theme/ThemeProvider";
+import { STUDIO_FONT_VARIABLE_CLASSES } from "./studio-fonts";
 import "./globals.css";
-
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-body",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Watermark Studio - Custom Watermark Gambar & Video",
@@ -59,7 +41,7 @@ export default function RootLayout({
       lang="id"
       data-theme="system"
       suppressHydrationWarning
-      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={STUDIO_FONT_VARIABLE_CLASSES}
     >
       <head>
         <script

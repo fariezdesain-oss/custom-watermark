@@ -146,4 +146,30 @@ describe("WatermarkLayoutEngine (T-009)", () => {
     );
     expect(scale).toBe(25);
   });
+
+  it("never inverts left/right presets when watermark + margin exceeds half width and supports rotated/vertical resize", () => {
+    const leftBig = computePlacements(media, watermark, {
+      ...DEFAULT_WATERMARK_CONFIG,
+      mode: "single",
+      positionPreset: "top-left",
+      scalePercent: 95,
+      marginPercent: 15,
+    })[0];
+    const rightBig = computePlacements(media, watermark, {
+      ...DEFAULT_WATERMARK_CONFIG,
+      mode: "single",
+      positionPreset: "top-right",
+      scalePercent: 95,
+      marginPercent: 15,
+    })[0];
+    expect(leftBig!.centerX).toBeLessThanOrEqual(rightBig!.centerX);
+
+    const rotatedScale = computeResizeScalePercent(
+      { left: 0, top: 0, width: 1000, height: 1000 },
+      { x: 500, y: 500 },
+      { x: 500, y: 700 },
+      { rotationDeg: 90, watermarkAspectRatio: 0.5 },
+    );
+    expect(rotatedScale).toBe(40);
+  });
 });

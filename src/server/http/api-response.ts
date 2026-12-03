@@ -138,6 +138,21 @@ export function handleRouteError(error: unknown): NextResponse<ApiErrorEnvelope>
     );
   }
 
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof (error as { code?: unknown }).code === "string"
+  ) {
+    const pgCode = (error as { code: string }).code;
+    if (pgCode === "23505") {
+      return apiError(409, "CONFLICT", "Data atau kunci penyimpanan sudah terdaftar.");
+    }
+    if (pgCode === "22003" || pgCode === "22P02" || pgCode === "23514") {
+      return apiError(400, "VALIDATION_ERROR", "Nilai input berada di luar batas tipe data.");
+    }
+  }
+
   return apiError(
     500,
     "INTERNAL_SERVER_ERROR",

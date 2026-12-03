@@ -33,5 +33,14 @@ describe("LoginForm component (T-007)", () => {
       />,
     );
     expect(disabledOAuthHtml).toContain("GOOGLE_CLIENT_ID");
+
+    const oauthErrHtml = renderToStaticMarkup(
+      <LoginForm
+        nextPath="/editor"
+        redirectReason={null}
+        oauthError="access_denied"
+      />,
+    );
+    expect(oauthErrHtml).toContain("access_denied");
   });
 });

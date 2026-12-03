@@ -1,4 +1,5 @@
 import { validateWatermarkImageFile } from "@/core/domain/watermark-config";
+import { readImageBlobDimensions } from "@/lib/media-dimensions";
 
 export interface ClientPresetItem {
   id: string;
@@ -17,30 +18,6 @@ export interface ClientQuotaUsage {
   storage_quota_bytes: number;
   preset_count: number;
   max_presets: number;
-}
-
-async function readImageDimensions(
-  blob: Blob,
-): Promise<{ width: number; height: number }> {
-  if (typeof createImageBitmap === "function") {
-    const bmp = await createImageBitmap(blob);
-    const dims = { width: bmp.width, height: bmp.height };
-    bmp.close();
-    return dims;
-  }
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(blob);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Dimensi logo tidak dapat dibaca."));
-    };
-    img.src = url;
-  });
 }
 
 export async function fetchUserPresetsClient(): Promise<{
@@ -75,7 +52,7 @@ export async function uploadWatermarkPresetClient(params: {
     throw new Error(check.error ?? "File watermark tidak valid.");
   }
 
-  const dims = await readImageDimensions(params.file);
+  const dims = await readImageBlobDimensions(params.file);
   const presignRes = await fetch("/api/watermarks/presign", {
     method: "POST",
     headers: { "content-type": "application/json" },

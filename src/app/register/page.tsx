@@ -6,21 +6,23 @@ import { getAuthenticatedSession } from "@/server/auth/session";
 export const dynamic = "force-dynamic";
 
 interface RegisterPageProps {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }
 
 export default async function RegisterPage({ searchParams }: RegisterPageProps) {
   const params = await searchParams;
   const rawNext = typeof params.next === "string" ? params.next : "";
   const nextPath = rawNext ? sanitizeNextPath(rawNext) : "/editor";
+  const oauthError = typeof params.error === "string" ? params.error : null;
 
+  let session = null;
   try {
-    const session = await getAuthenticatedSession();
-    if (session) {
-      redirect(nextPath);
-    }
+    session = await getAuthenticatedSession();
   } catch {
     // Allow rendering /register cleanly during build or transient DB error.
+  }
+  if (session) {
+    redirect(nextPath);
   }
 
   const googleOAuthEnabled = Boolean(
@@ -30,6 +32,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
   return (
     <RegisterForm
       nextPath={nextPath}
+      oauthError={oauthError}
       googleOAuthEnabled={googleOAuthEnabled}
     />
   );

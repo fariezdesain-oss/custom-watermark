@@ -50,12 +50,29 @@ async function readJsonSafely<T>(response: Response): Promise<T | null> {
   }
 }
 
-async function readRequestJsonOrEmpty(request: Request): Promise<unknown> {
+async function readRequestJsonOrEmpty(
+  request: Request,
+  options?: { allowEmpty?: boolean },
+): Promise<unknown> {
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new UnsupportedMediaTypeError();
+  }
   const raw = await request.text();
   if (!raw.trim()) {
-    return {};
+    if (options?.allowEmpty) {
+      return {};
+    }
+    throw new SyntaxError("Empty JSON body");
   }
   return JSON.parse(raw) as unknown;
+}
+
+class UnsupportedMediaTypeError extends Error {
+  constructor() {
+    super("Content-Type harus application/json.");
+    this.name = "UnsupportedMediaTypeError";
+  }
 }
 
 function mapFailedAuthResponse(
@@ -166,6 +183,9 @@ export async function handleLogin(
       extractSetCookies(authResponse),
     );
   } catch (error) {
+    if (error instanceof UnsupportedMediaTypeError) {
+      return apiError(415, "UNSUPPORTED_MEDIA_TYPE", error.message);
+    }
     if (error instanceof SyntaxError) {
       return apiError(400, "INVALID_JSON", "Format JSON request tidak valid.");
     }
@@ -219,6 +239,9 @@ export async function handleRegister(
       extractSetCookies(authResponse),
     );
   } catch (error) {
+    if (error instanceof UnsupportedMediaTypeError) {
+      return apiError(415, "UNSUPPORTED_MEDIA_TYPE", error.message);
+    }
     if (error instanceof SyntaxError) {
       return apiError(400, "INVALID_JSON", "Format JSON request tidak valid.");
     }
@@ -236,7 +259,7 @@ export async function handleLogout(
   try {
     const resolvedAuth = authInstance ?? getAuth();
     await requireAuthenticatedUser(request.headers, resolvedAuth);
-    const rawBody = await readRequestJsonOrEmpty(request);
+    const rawBody = await readRequestJsonOrEmpty(request, { allowEmpty: true });
     const { scope } = logoutPayloadSchema.parse(rawBody);
 
     const setCookies: string[] = [];
@@ -247,6 +270,14 @@ export async function handleLogout(
         asResponse: true,
       });
       setCookies.push(...extractSetCookies(revokeResponse));
+      if (!revokeResponse.ok) {
+        return apiError(
+          revokeResponse.status >= 400 ? revokeResponse.status : 502,
+          "LOGOUT_REVOKE_FAILED",
+          "Gagal mencabut seluruh sesi aktif.",
+          setCookies,
+        );
+      }
     }
 
     const signOutResponse = await resolvedAuth.api.signOut({
@@ -254,9 +285,20 @@ export async function handleLogout(
       asResponse: true,
     });
     setCookies.push(...extractSetCookies(signOutResponse));
+    if (!signOutResponse.ok) {
+      return apiError(
+        signOutResponse.status >= 400 ? signOutResponse.status : 502,
+        "LOGOUT_FAILED",
+        "Gagal menutup sesi masuk.",
+        setCookies,
+      );
+    }
 
     return apiOk({ ok: true }, 200, setCookies);
   } catch (error) {
+    if (error instanceof UnsupportedMediaTypeError) {
+      return apiError(415, "UNSUPPORTED_MEDIA_TYPE", error.message);
+    }
     if (error instanceof SyntaxError) {
       return apiError(400, "INVALID_JSON", "Format JSON request tidak valid.");
     }

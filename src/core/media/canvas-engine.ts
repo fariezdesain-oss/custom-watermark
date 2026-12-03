@@ -19,6 +19,8 @@ export interface CanvasBitmapLike {
 
 export interface Canvas2DContextLike {
   clearRect: (x: number, y: number, w: number, h: number) => void;
+  fillStyle?: string;
+  fillRect?: (x: number, y: number, w: number, h: number) => void;
   save: () => void;
   restore: () => void;
   translate: (x: number, y: number) => void;
@@ -33,16 +35,19 @@ export interface Canvas2DContextLike {
   globalAlpha: number;
 }
 
-export interface CanvasSurfaceLike {
+export interface CanvasBlobSurfaceLike {
   width: number;
   height: number;
-  getContext: (type: "2d") => Canvas2DContextLike | null;
   toBlob?: (
     callback: (blob: Blob | null) => void,
     type?: string,
     quality?: number,
   ) => void;
   convertToBlob?: (options?: { type?: string; quality?: number }) => Promise<Blob>;
+}
+
+export interface CanvasSurfaceLike extends CanvasBlobSurfaceLike {
+  getContext: (type: "2d") => Canvas2DContextLike | null;
 }
 
 export interface CanvasEngineDeps {
@@ -59,7 +64,10 @@ export interface RenderedImageOutput {
   height: number;
 }
 
-function defaultCreateCanvas(width: number, height: number): CanvasSurfaceLike {
+export function createCanvasSurface(
+  width: number,
+  height: number,
+): CanvasSurfaceLike {
   if (typeof OffscreenCanvas !== "undefined") {
     return new OffscreenCanvas(width, height) as unknown as CanvasSurfaceLike;
   }
@@ -69,20 +77,41 @@ function defaultCreateCanvas(width: number, height: number): CanvasSurfaceLike {
   return canvas as unknown as CanvasSurfaceLike;
 }
 
-async function defaultDecodeImage(blob: Blob): Promise<CanvasBitmapLike> {
+export async function defaultDecodeImage(blob: Blob): Promise<CanvasBitmapLike> {
   if (typeof createImageBitmap === "function") {
     return (await createImageBitmap(blob)) as CanvasBitmapLike;
+  }
+  if (typeof Image !== "undefined" && typeof URL !== "undefined") {
+    return new Promise<CanvasBitmapLike>((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(blob);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const drawableImg = img as HTMLImageElement & { close?: () => void };
+        drawableImg.width = img.naturalWidth;
+        drawableImg.height = img.naturalHeight;
+        drawableImg.close = () => {
+          drawableImg.src = "";
+        };
+        resolve(drawableImg);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Gagal mendekode gambar di browser."));
+      };
+      img.src = url;
+    });
   }
   throw new Error("Browser tidak mendukung decode gambar client-side.");
 }
 
 const DEFAULT_DEPS: CanvasEngineDeps = {
-  createCanvas: defaultCreateCanvas,
+  createCanvas: createCanvasSurface,
   decodeImage: defaultDecodeImage,
 };
 
-async function canvasToBlob(
-  canvas: CanvasSurfaceLike,
+export async function canvasSurfaceToBlob(
+  canvas: CanvasBlobSurfaceLike,
   mimeType: string,
   quality?: number,
 ): Promise<Blob> {
@@ -107,7 +136,7 @@ async function canvasToBlob(
   throw new Error("Canvas backend tidak mendukung export Blob.");
 }
 
-function cleanupCanvas(canvas: CanvasSurfaceLike): void {
+export function cleanupCanvasSurface(canvas: Pick<CanvasBlobSurfaceLike, "width" | "height">): void {
   canvas.width = 0;
   canvas.height = 0;
 }
@@ -158,9 +187,9 @@ export async function generateThumbnailFromSurface(
       throw new Error("Konteks 2D thumbnail tidak tersedia.");
     }
     ctx.drawImage(source, 0, 0, thumbW, thumbH);
-    return await canvasToBlob(thumbCanvas, "image/webp", 0.82);
+    return await canvasSurfaceToBlob(thumbCanvas, "image/webp", 0.82);
   } finally {
-    cleanupCanvas(thumbCanvas);
+    cleanupCanvasSurface(thumbCanvas);
   }
 }
 
@@ -180,27 +209,32 @@ export async function renderWatermarkOverlayPng(
   }
 
   let wmBitmap: CanvasBitmapLike | null = null;
-  const overlayCanvas = deps.createCanvas(targetDim.width, targetDim.height);
+  const safeW = Math.max(1, Math.round(targetDim.width));
+  const safeH = Math.max(1, Math.round(targetDim.height));
+  const overlayCanvas = deps.createCanvas(safeW, safeH);
 
   try {
     wmBitmap = await deps.decodeImage(watermarkFile);
+    if (wmBitmap.width <= 0 || wmBitmap.height <= 0) {
+      throw new Error("Dimensi file watermark tidak valid.");
+    }
     const ctx = overlayCanvas.getContext("2d");
     if (!ctx) {
       throw new Error("Konteks 2D overlay tidak tersedia.");
     }
-    ctx.clearRect(0, 0, targetDim.width, targetDim.height);
+    ctx.clearRect(0, 0, safeW, safeH);
 
     const placements = computePlacements(
-      targetDim,
+      { width: safeW, height: safeH },
       { width: wmBitmap.width, height: wmBitmap.height },
       config,
     );
     drawWatermarkPlacements(ctx, wmBitmap, placements);
 
-    return await canvasToBlob(overlayCanvas, "image/png");
+    return await canvasSurfaceToBlob(overlayCanvas, "image/png");
   } finally {
     wmBitmap?.close?.();
-    cleanupCanvas(overlayCanvas);
+    cleanupCanvasSurface(overlayCanvas);
   }
 }
 
@@ -235,10 +269,24 @@ export async function renderWatermarkedImage(
 
     const width = sourceBitmap.width;
     const height = sourceBitmap.height;
+    if (
+      width <= 0 ||
+      height <= 0 ||
+      watermarkBitmap.width <= 0 ||
+      watermarkBitmap.height <= 0
+    ) {
+      throw new Error("Dimensi gambar atau watermark tidak valid (0x0).");
+    }
+
     canvas = deps.createCanvas(width, height);
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       throw new Error("Gagal membuat konteks Canvas 2D.");
+    }
+
+    if (config.imageFormat === "jpg" && typeof ctx.fillRect === "function") {
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, width, height);
     }
 
     ctx.drawImage(sourceBitmap, 0, 0, width, height);
@@ -250,10 +298,15 @@ export async function renderWatermarkedImage(
     );
     drawWatermarkPlacements(ctx, watermarkBitmap, placements);
 
+    sourceBitmap.close?.();
+    sourceBitmap = null;
+    watermarkBitmap.close?.();
+    watermarkBitmap = null;
+
     const mimeType = formatToMimeType(config.imageFormat);
     const quality =
       config.imageFormat === "png" ? undefined : config.jpegQuality;
-    const outputBlob = await canvasToBlob(canvas, mimeType, quality);
+    const outputBlob = await canvasSurfaceToBlob(canvas, mimeType, quality);
     const thumbnailBlob = await generateThumbnailFromSurface(canvas, 400, deps);
 
     return {
@@ -268,7 +321,7 @@ export async function renderWatermarkedImage(
     sourceBitmap?.close?.();
     watermarkBitmap?.close?.();
     if (canvas) {
-      cleanupCanvas(canvas);
+      cleanupCanvasSurface(canvas);
     }
   }
 }

@@ -260,6 +260,7 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const okRes = await handleLogin(
       new Request("http://localhost/api/auth/login", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           email: "user@example.com",
           password: "password123",
@@ -292,6 +293,7 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const failRes = await handleLogin(
       new Request("http://localhost/api/auth/login", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           email: "user@example.com",
           password: "wrong-password",
@@ -310,6 +312,7 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const res = await handleRegister(
       new Request("http://localhost/api/auth/register", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           display_name: "Akira",
           email: "baru@example.com",
@@ -342,6 +345,7 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const conflictRes = await handleRegister(
       new Request("http://localhost/api/auth/register", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           display_name: "Akira",
           email: "baru@example.com",
@@ -361,6 +365,7 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const unauthRes = await handleLogout(
       new Request("http://localhost/api/auth/logout", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ scope: "local" }),
       }),
       anonAuth,
@@ -371,6 +376,7 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const localRes = await handleLogout(
       new Request("http://localhost/api/auth/logout", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ scope: "local" }),
       }),
       localAuth,
@@ -384,6 +390,7 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const globalRes = await handleLogout(
       new Request("http://localhost/api/auth/logout", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ scope: "global" }),
       }),
       globalAuth,
@@ -395,10 +402,45 @@ describe("Session guard & BFF auth endpoints (T-004)", () => {
     const badScopeRes = await handleLogout(
       new Request("http://localhost/api/auth/logout", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ scope: "all-devices-invalid" }),
       }),
       localAuth,
     );
     expect(badScopeRes.status).toBe(400);
+  });
+
+  it("rejects non-JSON Content-Type on login/register/logout, passes disableCookieCache to getSession, and surfaces revokeSessions errors", async () => {
+    const { auth, calls } = createFakeAuthInstance();
+    await getAuthenticatedSession(new Headers(), auth);
+    expect(calls.getSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: { disableCookieCache: true },
+      }),
+    );
+
+    const textPlainLogin = await handleLogin(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: JSON.stringify({ email: "user@example.com", password: "password123" }),
+      }),
+      auth,
+    );
+    expect(textPlainLogin.status).toBe(415);
+
+    const { auth: failedRevokeAuth } = createFakeAuthInstance({
+      revokeSessionsImpl: async () =>
+        new Response(JSON.stringify({ message: "Revoke failed" }), { status: 500 }),
+    });
+    const failedLogoutRes = await handleLogout(
+      new Request("http://localhost/api/auth/logout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scope: "global" }),
+      }),
+      failedRevokeAuth,
+    );
+    expect(failedLogoutRes.status).toBeGreaterThanOrEqual(500);
   });
 });

@@ -56,13 +56,34 @@ export const SakugaProgress = forwardRef<
 
   useEffect(() => {
     const el = elRef.current;
-    if (!el || typeof el.set !== "function") return;
-    const clamped = Math.max(0, Math.min(1, value));
-    if (clamped === 0) {
-      el.reset?.();
-    } else {
-      el.set(clamped);
+    if (!el) return undefined;
+
+    const syncProgress = () => {
+      const clamped = Math.max(0, Math.min(1, value));
+      if (clamped === 0) {
+        el.reset?.();
+      } else {
+        el.set?.(clamped);
+      }
+    };
+
+    if (typeof el.set === "function") {
+      syncProgress();
+      return undefined;
     }
+
+    let cancelled = false;
+    if (typeof window !== "undefined" && window.customElements?.whenDefined) {
+      void window.customElements.whenDefined("sakuga-progress").then(() => {
+        if (!cancelled && elRef.current === el && typeof el.set === "function") {
+          syncProgress();
+        }
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
   }, [value]);
 
   useEffect(() => {

@@ -11,6 +11,9 @@ describe("VideoEditorWorkspace (T-013)", () => {
     const html = renderToStaticMarkup(<VideoEditorWorkspace />);
 
     expect(html).toContain("Editor Watermark Video");
+    expect(html).toContain("Pilih Video");
+    expect(html).toContain("Pilih Watermark");
+    expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain("/vendor/ffmpeg/");
     expect(html).toContain("<sakuga-progress");
     expect(html).toContain('label="Progres render video MP4"');
@@ -23,5 +26,7 @@ describe("VideoEditorWorkspace (T-013)", () => {
     expect(html).toContain("<sakuga-button");
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("\u2014");
+    expect(html).toContain("lg:sticky lg:top-[84px]");
+    expect(html).toContain("grid-cols-2 gap-2 pt-1 sm:flex");
   });
 });

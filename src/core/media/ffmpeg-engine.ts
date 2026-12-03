@@ -35,7 +35,11 @@ export interface FfmpegInstanceLike {
 
 export interface FfmpegRuntimeDeps {
   createInstance: () => Promise<FfmpegInstanceLike>;
-  resolveAssetUrl: (path: string, mimeType: string) => Promise<string>;
+  resolveAssetUrl: (
+    path: string,
+    mimeType: string,
+    signal?: AbortSignal,
+  ) => Promise<string>;
   renderOverlayPng: typeof renderWatermarkOverlayPng;
 }
 
@@ -144,9 +148,9 @@ export function buildVideoWatermarkArgs(inputFilename: string): string[] {
     "-i",
     "overlay.png",
     "-filter_complex",
-    "[0:v][1:v]overlay=0:0:format=auto",
+    "[1:v][0:v]scale2ref[wm][base];[base][wm]overlay=0:0:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]",
     "-map",
-    "0:v:0",
+    "[vout]",
     "-map",
     "0:a?",
     "-c:v",
@@ -168,6 +172,7 @@ export function buildVideoWatermarkArgs(inputFilename: string): string[] {
 async function fetchWithCacheStorage(
   path: string,
   mimeType: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (typeof window === "undefined") {
     throw new Error("FFmpeg.wasm hanya dapat dijalankan di browser.");
@@ -179,19 +184,20 @@ async function fetchWithCacheStorage(
       const cache = await window.caches.open(FFMPEG_VENDOR_CACHE_NAME);
       response = (await cache.match(path)) ?? undefined;
       if (!response) {
-        const fetched = await fetch(path);
+        const fetched = await fetch(path, { signal });
         if (fetched.ok) {
           await cache.put(path, fetched.clone());
         }
         response = fetched;
       }
-    } catch {
+    } catch (err) {
+      if (signal?.aborted) throw err;
       response = undefined;
     }
   }
 
   if (!response) {
-    response = await fetch(path);
+    response = await fetch(path, { signal });
   }
 
   if (!response.ok) {
@@ -226,7 +232,10 @@ async function loadSelfHostedFfmpegScript(): Promise<void> {
       existing.addEventListener("load", () => resolve(), { once: true });
       existing.addEventListener(
         "error",
-        () => reject(new Error("Gagal memuat /vendor/ffmpeg/ffmpeg.js.")),
+        () => {
+          existing.remove();
+          reject(new Error("Gagal memuat /vendor/ffmpeg/ffmpeg.js."));
+        },
         { once: true },
       );
       return;
@@ -236,8 +245,10 @@ async function loadSelfHostedFfmpegScript(): Promise<void> {
     script.src = FFMPEG_WRAPPER_PATH;
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () =>
+    script.onerror = () => {
+      script.remove();
       reject(new Error("Gagal memuat /vendor/ffmpeg/ffmpeg.js."));
+    };
     document.head.appendChild(script);
   });
 }
@@ -267,8 +278,11 @@ export class FfmpegVideoEngine {
   private readonly deps: FfmpegRuntimeDeps;
   private instance: FfmpegInstanceLike | null = null;
   private loadPromise: Promise<FfmpegInstanceLike> | null = null;
+  private fetchAbortController: AbortController | null = null;
   private createdBlobUrls: string[] = [];
   private cancelled = false;
+  private isBusy = false;
+  private runEpoch = 0;
 
   constructor(deps: Partial<FfmpegRuntimeDeps> = {}) {
     this.deps = { ...DEFAULT_RUNTIME_DEPS, ...deps };
@@ -302,25 +316,64 @@ export class FfmpegVideoEngine {
     }
 
     this.cancelled = false;
+    const loadEpoch = this.runEpoch;
+    this.fetchAbortController?.abort();
+    const abortController = new AbortController();
+    this.fetchAbortController = abortController;
     this.loadPromise = (async () => {
       onStatus?.("Menyiapkan engine video lokal (/vendor/ffmpeg/)...");
-      const [ffmpeg, coreURL, wasmURL] = await Promise.all([
+      const [instRes, coreRes, wasmRes] = await Promise.allSettled([
         this.deps.createInstance(),
-        this.deps.resolveAssetUrl(FFMPEG_CORE_PATH, "text/javascript"),
-        this.deps.resolveAssetUrl(FFMPEG_WASM_PATH, "application/wasm"),
+        this.deps.resolveAssetUrl(
+          FFMPEG_CORE_PATH,
+          "text/javascript",
+          abortController.signal,
+        ),
+        this.deps.resolveAssetUrl(
+          FFMPEG_WASM_PATH,
+          "application/wasm",
+          abortController.signal,
+        ),
       ]);
 
-      this.createdBlobUrls.push(coreURL, wasmURL);
+      if (coreRes.status === "fulfilled") {
+        this.createdBlobUrls.push(coreRes.value);
+      }
+      if (wasmRes.status === "fulfilled") {
+        this.createdBlobUrls.push(wasmRes.value);
+      }
 
-      if (this.cancelled) {
+      if (instRes.status === "rejected") throw instRes.reason;
+      if (coreRes.status === "rejected") throw coreRes.reason;
+      if (wasmRes.status === "rejected") throw wasmRes.reason;
+
+      const ffmpeg = instRes.value;
+      const coreURL = coreRes.value;
+      const wasmURL = wasmRes.value;
+
+      if (this.cancelled || loadEpoch !== this.runEpoch) {
+        ffmpeg.terminate();
         this.revokeVendorUrls();
         throw new Error("Proses video dibatalkan pengguna.");
       }
 
       await ffmpeg.load({ coreURL, wasmURL });
+
+      if (this.cancelled || loadEpoch !== this.runEpoch) {
+        ffmpeg.terminate();
+        this.revokeVendorUrls();
+        throw new Error("Proses video dibatalkan pengguna.");
+      }
+
+      if (this.fetchAbortController === abortController) {
+        this.fetchAbortController = null;
+      }
       this.instance = ffmpeg;
       return ffmpeg;
     })().catch((error) => {
+      if (this.fetchAbortController === abortController) {
+        this.fetchAbortController = null;
+      }
       this.loadPromise = null;
       this.revokeVendorUrls();
       throw error;
@@ -335,32 +388,23 @@ export class FfmpegVideoEngine {
   async processVideoWatermark(
     params: RenderVideoParams,
   ): Promise<RenderedVideoOutput> {
-    this.cancelled = false;
-    params.onStatus?.("Membuat lapisan overlay watermark...");
-
-    const overlayBlob = await this.deps.renderOverlayPng(
-      { width: params.videoWidth, height: params.videoHeight },
-      params.watermarkFile,
-      params.config,
-    );
-
-    const ffmpeg = await this.ensureLoaded(params.onStatus);
-    if (this.cancelled) {
-      throw new Error("Proses render video dibatalkan.");
+    if (this.isBusy) {
+      throw new Error("Proses render video lain sedang berjalan.");
     }
 
+    this.isBusy = true;
+    this.cancelled = false;
+    const runEpoch = this.runEpoch;
+    params.onStatus?.("Membuat lapisan overlay watermark...");
+
+    let activeFfmpeg: FfmpegInstanceLike | null = null;
     const ext = normalizeVideoExtension(
       params.videoFile.name,
       params.videoFile.type,
     );
     const inputName = `input.${ext}`;
-
-    const [videoBytes, overlayBytes] = await Promise.all([
-      params.videoFile.arrayBuffer().then((buf) => new Uint8Array(buf)),
-      overlayBlob.arrayBuffer().then((buf) => new Uint8Array(buf)),
-    ]);
-
     const handleProgress = (event: FfmpegProgressEvent) => {
+      if (this.cancelled || runEpoch !== this.runEpoch) return;
       const pct = Math.min(
         100,
         Math.max(0, Math.round((event.progress || 0) * 100)),
@@ -368,15 +412,37 @@ export class FfmpegVideoEngine {
       params.onProgress?.(pct);
     };
 
-    ffmpeg.on("progress", handleProgress);
-
     try {
+      const overlayBlob = await this.deps.renderOverlayPng(
+        { width: params.videoWidth, height: params.videoHeight },
+        params.watermarkFile,
+        params.config,
+      );
+      if (this.cancelled || runEpoch !== this.runEpoch) {
+        throw new Error("Proses render video dibatalkan.");
+      }
+
+      const ffmpeg = await this.ensureLoaded(params.onStatus);
+      activeFfmpeg = ffmpeg;
+      if (this.cancelled || runEpoch !== this.runEpoch) {
+        throw new Error("Proses render video dibatalkan.");
+      }
+
+      const [videoBytes, overlayBytes] = await Promise.all([
+        params.videoFile.arrayBuffer().then((buf) => new Uint8Array(buf)),
+        overlayBlob.arrayBuffer().then((buf) => new Uint8Array(buf)),
+      ]);
+      if (this.cancelled || runEpoch !== this.runEpoch) {
+        throw new Error("Proses render video dibatalkan.");
+      }
+
+      ffmpeg.on("progress", handleProgress);
       params.onStatus?.("Merender video MP4 di browser...");
       await ffmpeg.writeFile(inputName, videoBytes);
       await ffmpeg.writeFile("overlay.png", overlayBytes);
 
       const exitCode = await ffmpeg.exec(buildVideoWatermarkArgs(inputName));
-      if (this.cancelled) {
+      if (this.cancelled || runEpoch !== this.runEpoch) {
         throw new Error("Proses render video dibatalkan.");
       }
       if (exitCode !== 0) {
@@ -396,13 +462,29 @@ export class FfmpegVideoEngine {
         width: params.videoWidth,
         height: params.videoHeight,
       };
+    } catch (error) {
+      if (this.cancelled || runEpoch !== this.runEpoch) {
+        throw new Error("Proses render video dibatalkan.");
+      }
+      if (this.instance && activeFfmpeg === this.instance) {
+        this.instance.terminate();
+        this.instance = null;
+        this.loadPromise = null;
+        this.revokeVendorUrls();
+      }
+      throw error;
     } finally {
-      ffmpeg.off("progress", handleProgress);
-      await Promise.allSettled([
-        ffmpeg.deleteFile(inputName),
-        ffmpeg.deleteFile("overlay.png"),
-        ffmpeg.deleteFile("output.mp4"),
-      ]);
+      if (runEpoch === this.runEpoch) {
+        this.isBusy = false;
+      }
+      if (activeFfmpeg) {
+        activeFfmpeg.off("progress", handleProgress);
+        await Promise.allSettled([
+          activeFfmpeg.deleteFile(inputName),
+          activeFfmpeg.deleteFile("overlay.png"),
+          activeFfmpeg.deleteFile("output.mp4"),
+        ]);
+      }
     }
   }
 
@@ -411,6 +493,10 @@ export class FfmpegVideoEngine {
    */
   cancel(): void {
     this.cancelled = true;
+    this.runEpoch += 1;
+    this.isBusy = false;
+    this.fetchAbortController?.abort();
+    this.fetchAbortController = null;
     this.instance?.terminate();
     this.instance = null;
     this.loadPromise = null;

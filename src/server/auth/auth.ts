@@ -29,10 +29,24 @@ export function createAuth(options: AuthConfigOptions = {}) {
     options.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET;
 
   const hasGoogleOAuth = Boolean(googleClientId && googleClientSecret);
+  const trustedOrigins = Array.from(
+    new Set(
+      [
+        baseURL,
+        process.env.BETTER_AUTH_URL,
+        process.env.NEXT_PUBLIC_APP_URL,
+        process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+        process.env.VERCEL_BRANCH_URL
+          ? `https://${process.env.VERCEL_BRANCH_URL}`
+          : undefined,
+      ].filter((origin): origin is string => Boolean(origin && origin.trim())),
+    ),
+  );
 
   return betterAuth({
     appName: "Watermark Studio",
     baseURL,
+    trustedOrigins,
     secret,
     database: drizzleAdapter(targetDb, {
       provider: "pg",

@@ -16,6 +16,12 @@ function ThemeProbe() {
       <button type="button" onClick={() => setTheme("system")}>
         System
       </button>
+      <button
+        type="button"
+        onClick={() => setTheme("light", { syncServer: false })}
+      >
+        LocalOnlyLight
+      </button>
     </div>
   );
 }
@@ -71,5 +77,34 @@ describe("ThemeProvider & anti-flicker script (T-020)", () => {
         ),
       ).toBe(true);
     });
+  });
+
+  it("memulihkan tema dari /api/settings saat localStorage kosong dan menghormati syncServer: false", async () => {
+    window.history.pushState({}, "", "/editor");
+    const fetchMock = vi.fn<
+      (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    >(async () =>
+      new Response(
+        JSON.stringify({ settings: { theme: "dark" } }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <ThemeProvider initialTheme="system">
+        <ThemeProbe />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("active-theme").textContent).toBe("dark");
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+    });
+
+    const getCallsBefore = fetchMock.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "LocalOnlyLight" }));
+    expect(screen.getByTestId("active-theme").textContent).toBe("light");
+    expect(fetchMock.mock.calls.length).toBe(getCallsBefore);
   });
 });

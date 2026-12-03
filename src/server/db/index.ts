@@ -27,4 +27,27 @@ export function getDb(): Database {
   return cachedDb;
 }
 
+/**
+ * Executes multiple Drizzle queries atomically via `db.batch` when supported by Neon HTTP,
+ * falling back to sequential awaits for lightweight unit-test mocks.
+ */
+export async function executeAtomicBatch(
+  dbClient: Database,
+  queries: readonly unknown[],
+): Promise<unknown[]> {
+  const batchFn = (
+    dbClient as unknown as {
+      batch?: (items: readonly unknown[]) => Promise<unknown[]>;
+    }
+  ).batch;
+  if (typeof batchFn === "function") {
+    return batchFn.call(dbClient, queries);
+  }
+  const results: unknown[] = [];
+  for (const query of queries) {
+    results.push(await query);
+  }
+  return results;
+}
+
 export * from "./schema";

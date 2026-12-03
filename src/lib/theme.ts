@@ -43,9 +43,9 @@ export function useStudioTheme(initialTheme?: AppTheme) {
   }, [ctx, initialTheme]);
 
   const setLocalTheme = useCallback(
-    (nextTheme: AppTheme) => {
+    (nextTheme: AppTheme, options?: { syncServer?: boolean }) => {
       if (ctx) {
-        ctx.setTheme(nextTheme);
+        ctx.setTheme(nextTheme, options);
         return;
       }
       setFallbackTheme(nextTheme);

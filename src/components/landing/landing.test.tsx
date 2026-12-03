@@ -20,11 +20,19 @@ describe("LandingView page (T-006)", () => {
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("guest=1");
     expect(html).not.toContain("\u2014");
+    expect(html).toContain("var(--stage-checker-bg)");
+    expect(html).toContain("var(--hero-panel-border)");
+    expect(html).toContain("Watermark");
+    expect(html).not.toContain("KIRA STUDIO");
+    expect(html).not.toContain("bg-[#262259]");
   });
 
-  it("switches primary navigation links to /editor when authenticated", () => {
+  it("switches primary navigation links to /editor and workspace pages when authenticated", () => {
     const html = renderToStaticMarkup(<LandingView isAuthenticated />);
     expect(html).toContain('href="/editor"');
     expect(html).toContain("Buka Editor");
+    expect(html).toContain('href="/presets"');
+    expect(html).toContain("Preset Saya");
+    expect(html).not.toContain('href="/register"');
   });
 });

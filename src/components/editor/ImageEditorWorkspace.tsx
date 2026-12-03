@@ -26,21 +26,22 @@ import {
 import {
   DEFAULT_WATERMARK_CONFIG,
   validateSourceImageFile,
-  validateWatermarkImageFile,
   type ExportImageFormat,
   type WatermarkConfig,
 } from "@/core/domain/watermark-config";
 import { renderWatermarkedImage } from "@/core/media/canvas-engine";
-import type { ClientPresetItem, ClientQuotaUsage } from "@/lib/preset-client";
+import { readImageBlobDimensions } from "@/lib/media-dimensions";
+import type { ClientQuotaUsage } from "@/lib/preset-client";
 import { saveResultToAccountClient } from "@/lib/results-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import {
   InteractiveWatermarkStage,
   type StageMediaSource,
-  type StageWatermarkAsset,
 } from "./InteractiveWatermarkStage";
+import { useWatermarkSourceController } from "./useWatermarkSourceController";
 import { WatermarkControlsPanel } from "./WatermarkControlsPanel";
+import { WatermarkSourceControls } from "./WatermarkSourceControls";
 
 export interface ImageEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
@@ -51,30 +52,6 @@ export interface ImageEditorWorkspaceProps {
 
 function formatBytesMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-async function readImageDimensions(
-  blob: Blob,
-): Promise<{ width: number; height: number }> {
-  if (typeof createImageBitmap === "function") {
-    const bmp = await createImageBitmap(blob);
-    const dims = { width: bmp.width, height: bmp.height };
-    bmp.close();
-    return dims;
-  }
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(blob);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Gagal membaca dimensi gambar."));
-    };
-    img.src = url;
-  });
 }
 
 function buildOutputFilename(originalName: string, format: ExportImageFormat): string {
@@ -93,19 +70,19 @@ export function ImageEditorWorkspace({
 }: ImageEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
-  const watermarkInputRef = useRef<HTMLInputElement | null>(null);
   const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
   const saveBtnRef = useRef<SakugaButtonHandle | null>(null);
   const [savingToAccount, setSavingToAccount] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const exportLockRef = useRef(false);
+  const mountedRef = useRef(true);
+  const mediaEpochRef = useRef(0);
 
   const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
   const [zoomPercent, setZoomPercent] = useState(100);
+  const [stickyFollow, setStickyFollow] = useState(true);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [mediaPreview, setMediaPreview] = useState<StageMediaSource | null>(null);
-  const [watermarkBlob, setWatermarkBlob] = useState<Blob | null>(null);
-  const [watermarkPreview, setWatermarkPreview] =
-    useState<StageWatermarkAsset | null>(null);
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [quotaLabel, setQuotaLabel] = useState(quotaSummaryLabel);
 
   const [statusState, setStatusState] = useState<
@@ -117,16 +94,32 @@ export function ImageEditorWorkspace({
   const [exportInfo, setExportInfo] = useState<string | null>(null);
 
   const mediaUrlRef = useRef<string | null>(null);
-  const wmUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (mediaUrlRef.current) URL.revokeObjectURL(mediaUrlRef.current);
-      if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
     };
   }, []);
 
+  const wm = useWatermarkSourceController({
+    onStatusLoading: (message) => {
+      setStatusState("loading");
+      setStatusMessage(message);
+    },
+    onStatusReady: (message) => {
+      setStatusState("ready");
+      setStatusMessage(message);
+    },
+    onStatusError: (message) => {
+      setStatusState("error");
+      setStatusMessage(message);
+    },
+  });
+
   const loadSourceImage = useCallback(async (file: File) => {
+    if (exportLockRef.current) return;
     const check = validateSourceImageFile(file);
     if (!check.valid) {
       setStatusState("error");
@@ -134,8 +127,10 @@ export function ImageEditorWorkspace({
       return;
     }
 
+    const epoch = ++mediaEpochRef.current;
     try {
-      const dims = await readImageDimensions(file);
+      const dims = await readImageBlobDimensions(file);
+      if (!mountedRef.current || epoch !== mediaEpochRef.current) return;
       if (mediaUrlRef.current) URL.revokeObjectURL(mediaUrlRef.current);
       const nextUrl = URL.createObjectURL(file);
       mediaUrlRef.current = nextUrl;
@@ -153,70 +148,11 @@ export function ImageEditorWorkspace({
       setStatusMessage("Media siap. Pasang atau pilih watermark custom Anda.");
       setExportInfo(null);
     } catch {
+      if (!mountedRef.current || epoch !== mediaEpochRef.current) return;
       setStatusState("error");
       setStatusMessage("Gambar gagal dibaca browser. Pastikan file tidak rusak.");
     }
   }, []);
-
-  const loadWatermarkFile = useCallback(async (file: File) => {
-    const check = validateWatermarkImageFile(file);
-    if (!check.valid) {
-      setStatusState("error");
-      setStatusMessage(check.error ?? "File watermark tidak valid.");
-      return;
-    }
-
-    try {
-      const dims = await readImageDimensions(file);
-      if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
-      const nextUrl = URL.createObjectURL(file);
-      wmUrlRef.current = nextUrl;
-
-      setActivePresetId(null);
-      setWatermarkBlob(file);
-      setWatermarkPreview({
-        url: nextUrl,
-        width: dims.width,
-        height: dims.height,
-        name: file.name,
-      });
-      setStatusState("ready");
-      setStatusMessage("Watermark siap disesuaikan langsung di kanvas pratinjau.");
-    } catch {
-      setStatusState("error");
-      setStatusMessage("Logo watermark gagal dimuat di browser.");
-    }
-  }, []);
-
-  const handleSelectPreset = useCallback(
-    async (preset: ClientPresetItem) => {
-      setStatusState("loading");
-      setStatusMessage(`Memuat preset "${preset.name}"...`);
-      try {
-        const res = await fetch(preset.preview_url);
-        if (!res.ok) throw new Error("Fetch failed");
-        const blob = await res.blob();
-        if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
-        const objectUrl = URL.createObjectURL(blob);
-        wmUrlRef.current = objectUrl;
-
-        setActivePresetId(preset.id);
-        setWatermarkBlob(blob);
-        setWatermarkPreview({
-          url: objectUrl,
-          width: preset.width,
-          height: preset.height,
-          name: preset.name,
-        });
-        setStatusState("ready");
-        setStatusMessage(`Preset "${preset.name}" aktif pada kanvas.`);
-      } catch {
-        setStatusState("error");
-        setStatusMessage("Gagal mengambil preset watermark dari storage akun.");
-      }
-    },
-    [],
-  );
 
   const handleQuotaLoaded = useCallback((usage: ClientQuotaUsage) => {
     const usedMb = (usage.used_bytes / (1024 * 1024)).toFixed(1);
@@ -232,16 +168,9 @@ export function ImageEditorWorkspace({
     event.target.value = "";
   };
 
-  const handleWatermarkFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      void loadWatermarkFile(file);
-    }
-    event.target.value = "";
-  };
-
   const handleDropOnStage = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
+    if (isExporting || savingToAccount) return;
     const dropped = event.dataTransfer.files?.[0];
     if (dropped) {
       void loadSourceImage(dropped);
@@ -267,24 +196,27 @@ export function ImageEditorWorkspace({
         thumbnailBlob: rendered.thumbnailBlob,
         width: rendered.width,
         height: rendered.height,
-        watermarkId: activePresetId,
+        watermarkId: wm.activePresetId,
         configSnapshot: config,
       });
       handleQuotaLoaded(saved.usage);
       return saved;
     },
-    [activePresetId, config, handleQuotaLoaded],
+    [wm.activePresetId, config, handleQuotaLoaded],
   );
 
   const handleExport = async () => {
-    if (!sourceFile || !watermarkBlob) {
+    if (exportLockRef.current) return;
+    if (!sourceFile || !wm.watermarkBlob) {
       setStatusState("error");
       setStatusMessage(
-        "Pilih gambar sumber dan logo watermark terlebih dahulu sebelum mengekspor.",
+        "Pilih gambar sumber dan watermark terlebih dahulu sebelum mengekspor.",
       );
       return;
     }
 
+    exportLockRef.current = true;
+    setIsExporting(true);
     setStatusState("loading");
     setStatusMessage(
       "Merender gambar resolusi penuh dan thumbnail WebP secara lokal di browser...",
@@ -293,7 +225,7 @@ export function ImageEditorWorkspace({
     try {
       const result = await renderWatermarkedImage(
         sourceFile,
-        watermarkBlob,
+        wm.watermarkBlob,
         config,
       );
 
@@ -313,7 +245,6 @@ export function ImageEditorWorkspace({
       if (autoSaveResults) {
         try {
           await persistRenderedResultToAccount(result, sourceFile);
-          saveBtnRef.current?.done(1.8);
           setStatusState("success");
           setStatusMessage(
             `Export ${result.format.toUpperCase()} selesai (${result.width}x${result.height} px, ${formatBytesMb(result.outputBlob.size)}) dan tersimpan ke Riwayat Akun (retensi 30 hari).`,
@@ -339,17 +270,22 @@ export function ImageEditorWorkspace({
           ? error.message
           : "Terjadi kegagalan saat merender gambar.",
       );
+    } finally {
+      exportLockRef.current = false;
+      setIsExporting(false);
     }
   };
 
   const handleSaveToAccount = async () => {
-    if (!sourceFile || !watermarkBlob) {
+    if (exportLockRef.current) return;
+    if (!sourceFile || !wm.watermarkBlob) {
       setStatusState("error");
       setStatusMessage(
-        "Pilih gambar sumber dan logo watermark sebelum menyimpan ke akun.",
+        "Pilih gambar sumber dan watermark sebelum menyimpan ke akun.",
       );
       return;
     }
+    exportLockRef.current = true;
     setSavingToAccount(true);
     setStatusState("loading");
     setStatusMessage("Merender & menyimpan hasil + thumbnail WebP ke akun...");
@@ -357,11 +293,11 @@ export function ImageEditorWorkspace({
     try {
       const rendered = await renderWatermarkedImage(
         sourceFile,
-        watermarkBlob,
+        wm.watermarkBlob,
         config,
       );
       await persistRenderedResultToAccount(rendered, sourceFile);
-      saveBtnRef.current?.done(1.8);
+      saveBtnRef.current?.done(1.6);
       setStatusState("success");
       setStatusMessage(
         "Hasil & thumbnail WebP tersimpan di Riwayat Akun (masa simpan 30 hari).",
@@ -374,6 +310,7 @@ export function ImageEditorWorkspace({
           : "Gagal menyimpan ke akun. Unduhan lokal tetap tersedia.",
       );
     } finally {
+      exportLockRef.current = false;
       setSavingToAccount(false);
     }
   };
@@ -425,31 +362,39 @@ export function ImageEditorWorkspace({
           </div>
         </div>
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_372px]">
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_372px] lg:items-start lg:gap-5">
           <div
-            className="grid gap-4"
+            className={`max-lg:contents lg:grid lg:min-w-0 lg:gap-4 ${
+              stickyFollow ? "lg:sticky lg:top-[84px] lg:z-20" : ""
+            }`}
             onDragOver={(event) => event.preventDefault()}
             onDrop={handleDropOnStage}
           >
             <InteractiveWatermarkStage
               media={mediaPreview}
-              watermark={watermarkPreview}
+              watermark={wm.watermarkPreview}
               config={config}
               zoomPercent={zoomPercent}
               onZoomChange={setZoomPercent}
               onConfigInput={setConfig}
               onConfigCommit={setConfig}
-              onPickMediaClick={() => sourceInputRef.current?.click()}
+              stickyFollow={stickyFollow}
+              onStickyFollowChange={setStickyFollow}
+              onPickMediaClick={() => {
+                if (!isExporting && !savingToAccount) {
+                  sourceInputRef.current?.click();
+                }
+              }}
             />
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               {statusState === "empty" ? (
                 <div
                   data-state="empty"
-                  className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
                 >
                   <ImagePlus className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
+                  <span className="min-w-0 break-words">
                     <strong>Area kosong:</strong> {statusMessage}
                   </span>
                 </div>
@@ -459,13 +404,13 @@ export function ImageEditorWorkspace({
                 <div
                   data-state="loading"
                   role="status"
-                  className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
                 >
                   <Loader2
                     className="mt-0.5 h-4 w-4 shrink-0 animate-spin"
                     aria-hidden="true"
                   />
-                  <span>{statusMessage}</span>
+                  <span className="min-w-0 break-words">{statusMessage}</span>
                 </div>
               ) : null}
 
@@ -473,10 +418,10 @@ export function ImageEditorWorkspace({
                 <div
                   data-state="error"
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-danger)]/10 p-3.5 text-sm text-[var(--vk-color-danger)] sm:col-span-2"
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-danger)]/10 p-3.5 text-sm text-[var(--vk-color-danger)] sm:col-span-2"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{statusMessage}</span>
+                  <span className="min-w-0 break-words">{statusMessage}</span>
                 </div>
               ) : null}
 
@@ -484,13 +429,13 @@ export function ImageEditorWorkspace({
                 <div
                   data-state="success"
                   role="status"
-                  className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] p-3.5 text-sm sm:col-span-2"
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] p-3.5 text-sm sm:col-span-2"
                 >
                   <CheckCircle2
                     className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vk-color-success)]"
                     aria-hidden="true"
                   />
-                  <div>
+                  <div className="min-w-0 break-words">
                     <strong>
                       {statusState === "success"
                         ? "Siap diunduh:"
@@ -511,15 +456,15 @@ export function ImageEditorWorkspace({
           <CelMotionCard
             as="aside"
             immediate
-            hoverStyle="glow"
+            hoverStyle="none"
             ariaLabel="Panel kontrol watermark"
-            className="grid gap-5 p-5"
+            className="grid min-w-0 gap-5 p-5"
           >
             <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
               <div className="flex items-center justify-between gap-2">
-                <ScrollWordHeading as="h2" className="text-sm font-extrabold">
+                <h2 className="text-sm font-extrabold">
                   1. Media &amp; Watermark Custom
-                </ScrollWordHeading>
+                </h2>
                 <span className="cel-mono text-xs text-[var(--vk-color-muted)]">
                   PNG / JPG / WebP
                 </span>
@@ -533,40 +478,33 @@ export function ImageEditorWorkspace({
                 aria-label="Upload file gambar sumber"
                 onChange={handleSourceFileChange}
               />
-              <input
-                ref={watermarkInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="sr-only"
-                aria-label="Upload file watermark custom"
-                onChange={handleWatermarkFileChange}
-              />
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 items-start gap-2">
                 <button
                   type="button"
+                  disabled={isExporting || savingToAccount}
                   onClick={() => sourceInputRef.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50"
                 >
                   <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Pilih Gambar</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => watermarkInputRef.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
-                >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Upload Logo</span>
-                </button>
+                <WatermarkSourceControls
+                  controller={wm}
+                  disabled={isExporting || savingToAccount || statusState === "loading"}
+                  fileInputAriaLabel="Upload file watermark custom"
+                />
               </div>
 
               <EditorPresetSection
-                activePresetId={activePresetId}
-                currentWatermarkBlob={watermarkBlob}
-                currentWatermarkName={watermarkPreview?.name}
+                activePresetId={wm.activePresetId}
+                currentWatermarkBlob={wm.watermarkBlob}
+                currentWatermarkName={wm.watermarkPreview?.name}
                 initialPresetIdToApply={initialPresetId}
-                onApplyPreset={handleSelectPreset}
+                disabled={isExporting || savingToAccount}
+                allowAutoApply={!wm.watermarkBlob}
+                onApplyPreset={wm.handleSelectPreset}
+                onPresetCreated={(created) => wm.markPresetActivated(created.id)}
                 onQuotaLoaded={handleQuotaLoaded}
                 onError={(msg) => {
                   setStatusState("error");
@@ -583,13 +521,13 @@ export function ImageEditorWorkspace({
               config={config}
               onConfigInput={setConfig}
               onConfigCommit={setConfig}
-              disabled={statusState === "loading"}
+              disabled={isExporting || savingToAccount || statusState === "loading"}
             />
 
             <div className="grid gap-3">
-              <ScrollWordHeading as="h3" className="text-sm font-extrabold">
+              <h3 className="text-sm font-extrabold">
                 4. Export &amp; Simpan Hasil
-              </ScrollWordHeading>
+              </h3>
 
               <div className="grid gap-1.5">
                 <label htmlFor="export-format" className="text-xs font-bold">
@@ -597,6 +535,7 @@ export function ImageEditorWorkspace({
                 </label>
                 <select
                   id="export-format"
+                  disabled={isExporting || savingToAccount}
                   className="cel-select"
                   value={config.imageFormat}
                   onChange={(event) =>
@@ -617,11 +556,11 @@ export function ImageEditorWorkspace({
                 variant="primary"
                 fullWidth
                 disabled={
-                  statusState === "loading" || !sourceFile || !watermarkBlob
+                  isExporting || savingToAccount || statusState === "loading" || !sourceFile || !wm.watermarkBlob
                 }
                 onClick={handleExport}
               >
-                {statusState === "loading"
+                {isExporting
                   ? "Merender Gambar..."
                   : "Export & Download Gambar"}
               </SakugaButton>
@@ -631,10 +570,11 @@ export function ImageEditorWorkspace({
                 variant="secondary"
                 fullWidth
                 disabled={
+                  isExporting ||
                   savingToAccount ||
                   statusState === "loading" ||
                   !sourceFile ||
-                  !watermarkBlob
+                  !wm.watermarkBlob
                 }
                 onClick={handleSaveToAccount}
               >

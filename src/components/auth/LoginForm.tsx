@@ -27,6 +27,7 @@ const clientLoginSchema = z.object({
 export interface LoginFormProps {
   nextPath: string;
   redirectReason?: string | null;
+  oauthError?: string | null;
   googleOAuthEnabled?: boolean;
 }
 
@@ -36,13 +37,21 @@ export interface LoginFormProps {
 export function LoginForm({
   nextPath,
   redirectReason,
+  oauthError,
   googleOAuthEnabled = true,
 }: LoginFormProps) {
   const router = useRouter();
   const submitBtnRef = useRef<SakugaButtonHandle | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(() =>
+    oauthError
+      ? formatSocialAuthError(
+          oauthError,
+          "Masuk dengan Google gagal atau dibatalkan.",
+        )
+      : null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
@@ -100,6 +109,7 @@ export function LoginForm({
       const result = await authClient.signIn.social({
         provider: "google",
         callbackURL: nextPath,
+        errorCallbackURL: `/login?next=${encodeURIComponent(nextPath)}`,
       });
       if (result?.error) {
         setErrorMessage(

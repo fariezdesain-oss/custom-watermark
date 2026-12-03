@@ -54,7 +54,11 @@ describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
   it("builds deterministic MP4 overlay command and soft advisories", () => {
     const args = buildVideoWatermarkArgs("input.webm");
     expect(args).toContain("overlay.png");
-    expect(args).toContain("[0:v][1:v]overlay=0:0:format=auto");
+    expect(args).toContain(
+      "[1:v][0:v]scale2ref[wm][base];[base][wm]overlay=0:0:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]",
+    );
+    expect(args).toContain("[vout]");
+    expect(args).not.toContain("0:v:0");
     expect(args).toContain("output.mp4");
 
     expect(
@@ -146,10 +150,12 @@ describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
     expect(resolveAssetUrl).toHaveBeenCalledWith(
       FFMPEG_CORE_PATH,
       "text/javascript",
+      expect.any(AbortSignal),
     );
     expect(resolveAssetUrl).toHaveBeenCalledWith(
       FFMPEG_WASM_PATH,
       "application/wasm",
+      expect.any(AbortSignal),
     );
     expect(writtenFiles).toEqual(["input.mp4", "overlay.png"]);
     expect(deletedFiles).toEqual(["input.mp4", "overlay.png", "output.mp4"]);
@@ -159,5 +165,140 @@ describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
     engine.cancel();
     expect(fakeInstance.terminate).toHaveBeenCalledTimes(1);
     expect(engine.isLoaded).toBe(false);
+  });
+
+  it("terminates late load on mid-load cancel, revokes partial asset URLs, resets failed workers, and rejects concurrent runs", async () => {
+    let resolveLoad: ((v: boolean) => void) | null = null;
+    const lateInstance: FfmpegInstanceLike = {
+      loaded: false,
+      on: vi.fn(),
+      off: vi.fn(),
+      load: vi.fn(
+        () =>
+          new Promise<boolean>((res) => {
+            resolveLoad = res;
+          }),
+      ),
+      writeFile: vi.fn(async () => true),
+      exec: vi.fn(async () => 0),
+      readFile: vi.fn(async () => new Uint8Array([1])),
+      deleteFile: vi.fn(async () => true),
+      terminate: vi.fn(() => {
+        lateInstance.loaded = false;
+      }),
+    };
+
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const cancelMidLoadEngine = new FfmpegVideoEngine({
+      createInstance: async () => lateInstance,
+      resolveAssetUrl: vi.fn(async (p) => `blob:late${p}`),
+      renderOverlayPng: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+    });
+
+    const loadPromise = cancelMidLoadEngine.ensureLoaded();
+    await vi.waitFor(() => expect(lateInstance.load).toHaveBeenCalled());
+    cancelMidLoadEngine.cancel();
+    resolveLoad!(true);
+
+    await expect(loadPromise).rejects.toThrow(/dibatalkan/i);
+    expect(lateInstance.terminate).toHaveBeenCalledTimes(1);
+    expect(cancelMidLoadEngine.isLoaded).toBe(false);
+
+    const partialFailEngine = new FfmpegVideoEngine({
+      createInstance: async () => lateInstance,
+      resolveAssetUrl: vi.fn(async (p) => {
+        if (p === FFMPEG_WASM_PATH) throw new Error("wasm missing");
+        return "blob:partial-core";
+      }),
+      renderOverlayPng: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+    });
+    await expect(partialFailEngine.ensureLoaded()).rejects.toThrow(/wasm missing/);
+    expect(revokeSpy).toHaveBeenCalledWith("blob:partial-core");
+
+    let runCount = 0;
+    const recoverInstanceA: FfmpegInstanceLike = {
+      ...lateInstance,
+      loaded: true,
+      load: vi.fn(async () => true),
+      exec: vi.fn(async () => {
+        runCount += 1;
+        if (runCount === 1) throw new Error("WASM OOM");
+        return 0;
+      }),
+      terminate: vi.fn(() => {
+        recoverInstanceA.loaded = false;
+      }),
+    };
+    const recoverEngine = new FfmpegVideoEngine({
+      createInstance: async () => ({
+        ...recoverInstanceA,
+        loaded: false,
+        load: vi.fn(async () => true),
+      }),
+      resolveAssetUrl: vi.fn(async (p) => `blob:rec${p}`),
+      renderOverlayPng: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+    });
+
+    await expect(
+      recoverEngine.processVideoWatermark({
+        videoFile: new File(["v"], "a.mp4", { type: "video/mp4" }),
+        videoWidth: 640,
+        videoHeight: 360,
+        watermarkFile: new Blob(["w"], { type: "image/png" }),
+        config: DEFAULT_WATERMARK_CONFIG,
+      }),
+    ).rejects.toThrow(/WASM OOM/);
+    expect(recoverEngine.isLoaded).toBe(false);
+
+    // Cancel while asset fetch is pending allows immediate restart without busy lock (P1-11)
+    const pendingFetchReject = { fn: null as ((err: Error) => void) | null };
+    let fetchAttempt = 0;
+    const cancelDuringFetchEngine = new FfmpegVideoEngine({
+      createInstance: async () => ({
+        ...lateInstance,
+        loaded: false,
+        load: vi.fn(async () => true),
+      }),
+      resolveAssetUrl: vi.fn(
+        (p: string, _mime: string, signal?: AbortSignal) => {
+          fetchAttempt += 1;
+          if (fetchAttempt <= 2) {
+            return new Promise<string>((_res, rej) => {
+              pendingFetchReject.fn = rej;
+              signal?.addEventListener(
+                "abort",
+                () => rej(new DOMException("Aborted", "AbortError")),
+                { once: true },
+              );
+            });
+          }
+          return Promise.resolve(`blob:retry${p}`);
+        },
+      ),
+      renderOverlayPng: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+    });
+
+    const abortedRun = cancelDuringFetchEngine.processVideoWatermark({
+      videoFile: new File(["v"], "a.mp4", { type: "video/mp4" }),
+      videoWidth: 640,
+      videoHeight: 360,
+      watermarkFile: new Blob(["w"], { type: "image/png" }),
+      config: DEFAULT_WATERMARK_CONFIG,
+    });
+    await vi.waitFor(() => expect(fetchAttempt).toBeGreaterThanOrEqual(1));
+    cancelDuringFetchEngine.cancel();
+    pendingFetchReject.fn?.(new Error("aborted"));
+    await expect(abortedRun).rejects.toThrow(/dibatalkan/i);
+
+    const retryOutput = await cancelDuringFetchEngine.processVideoWatermark({
+      videoFile: new File(["v"], "b.mp4", { type: "video/mp4" }),
+      videoWidth: 640,
+      videoHeight: 360,
+      watermarkFile: new Blob(["w"], { type: "image/png" }),
+      config: DEFAULT_WATERMARK_CONFIG,
+    });
+    expect(retryOutput.mimeType).toBe("video/mp4");
+
+    revokeSpy.mockRestore();
   });
 });

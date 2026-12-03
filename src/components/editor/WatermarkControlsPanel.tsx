@@ -1,23 +1,37 @@
 "use client";
 
-import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { SakugaSlider } from "@/components/sakuga/SakugaSlider";
+import {
+  WATERMARK_MARGIN_MAX,
+  WATERMARK_MARGIN_MIN,
+  WATERMARK_OPACITY_MAX,
+  WATERMARK_OPACITY_MIN,
+  WATERMARK_ROTATION_MAX,
+  WATERMARK_ROTATION_MIN,
+  WATERMARK_SCALE_MAX,
+  WATERMARK_SCALE_MIN,
+  WATERMARK_TILE_SPACING_MAX,
+  WATERMARK_TILE_SPACING_MIN,
+} from "@/core/constants";
 import type {
   WatermarkConfig,
   WatermarkPositionPreset,
 } from "@/core/domain/watermark-config";
 
 const POSITION_SHORTCUTS: ReadonlyArray<{
-  key: WatermarkPositionPreset;
+  key: Exclude<WatermarkPositionPreset, "custom">;
   label: string;
 }> = [
-    { key: "top-left", label: "Kiri Atas" },
-    { key: "center", label: "Tengah" },
-    { key: "top-right", label: "Kanan Atas" },
-    { key: "bottom-left", label: "Kiri Bawah" },
-    { key: "bottom-right", label: "Kanan Bawah" },
-    { key: "custom", label: "Geser Bebas" },
-  ];
+  { key: "top-left", label: "Kiri Atas" },
+  { key: "top-center", label: "Tengah Atas" },
+  { key: "top-right", label: "Kanan Atas" },
+  { key: "middle-left", label: "Tengah Kiri" },
+  { key: "center", label: "Tengah" },
+  { key: "middle-right", label: "Tengah Kanan" },
+  { key: "bottom-left", label: "Kiri Bawah" },
+  { key: "bottom-center", label: "Tengah Bawah" },
+  { key: "bottom-right", label: "Kanan Bawah" },
+];
 
 const QUICK_ROTATIONS = [0, -45, 45] as const;
 
@@ -53,9 +67,9 @@ export function WatermarkControlsPanel({
     <div className="grid gap-5">
       <div className="grid gap-2.5 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
         <div className="flex items-center justify-between gap-2">
-          <ScrollWordHeading as="h3" className="text-sm font-extrabold">
+          <h3 className="text-sm font-extrabold">
             2. Mode Penempatan
-          </ScrollWordHeading>
+          </h3>
           <span className="text-xs text-[var(--vk-color-muted)]">
             Single vs Tiling
           </span>
@@ -86,42 +100,52 @@ export function WatermarkControlsPanel({
         </div>
 
         {config.mode === "single" ? (
-          <div
-            role="group"
-            aria-label="Preset posisi watermark"
-            className="grid grid-cols-3 gap-2 pt-1"
-          >
-            {POSITION_SHORTCUTS.map((preset) => {
-              const active = config.positionPreset === preset.key;
-              return (
-                <button
-                  key={preset.key}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() =>
-                    applyAndCommit({ positionPreset: preset.key })
-                  }
-                  className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${active
-                      ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
-                      : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)]"
-                    }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+          <div className="grid gap-2 pt-1">
+            <div
+              role="group"
+              aria-label="Preset posisi watermark"
+              className="grid grid-cols-3 gap-2"
+            >
+              {POSITION_SHORTCUTS.map((preset) => {
+                const active = config.positionPreset === preset.key;
+                return (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() =>
+                      applyAndCommit({ positionPreset: preset.key })
+                    }
+                    className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${active
+                        ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
+                        : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)]"
+                      }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => applyAndCommit({ positionPreset: "custom" })}
+              className={`min-h-11 w-full rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-extrabold italic transition-transform ${config.positionPreset === "custom"
+                  ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
+                  : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)]"
+                }`}
+            >
+              Geser Bebas
+            </button>
           </div>
         ) : null}
       </div>
 
-      <div
-        data-lenis-prevent
-        className="grid gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4"
-      >
+      <div className="grid gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
         <div className="flex items-center justify-between gap-2">
-          <ScrollWordHeading as="h3" className="text-sm font-extrabold">
+          <h3 className="text-sm font-extrabold">
             3. Ukuran, Opacity &amp; Gaya
-          </ScrollWordHeading>
+          </h3>
           <span className="text-xs text-[var(--vk-color-muted)]">
             Sakuga Slider
           </span>
@@ -130,8 +154,8 @@ export function WatermarkControlsPanel({
         <SakugaSlider
           label="Ukuran (% lebar gambar)"
           name="scale"
-          min={5}
-          max={100}
+          min={WATERMARK_SCALE_MIN}
+          max={WATERMARK_SCALE_MAX}
           step={1}
           unit="%"
           value={config.scalePercent}
@@ -143,8 +167,8 @@ export function WatermarkControlsPanel({
         <SakugaSlider
           label="Opacity (Transparansi)"
           name="opacity"
-          min={0}
-          max={100}
+          min={WATERMARK_OPACITY_MIN}
+          max={WATERMARK_OPACITY_MAX}
           step={1}
           unit="%"
           value={config.opacity}
@@ -156,8 +180,8 @@ export function WatermarkControlsPanel({
         <SakugaSlider
           label="Margin dari Tepi"
           name="margin"
-          min={0}
-          max={20}
+          min={WATERMARK_MARGIN_MIN}
+          max={WATERMARK_MARGIN_MAX}
           step={1}
           unit="%"
           value={config.marginPercent}
@@ -170,8 +194,8 @@ export function WatermarkControlsPanel({
           <SakugaSlider
             label="Rotasi"
             name="rotation"
-            min={-180}
-            max={180}
+            min={WATERMARK_ROTATION_MIN}
+            max={WATERMARK_ROTATION_MAX}
             step={1}
             unit=" deg"
             value={config.rotationDeg}
@@ -201,8 +225,8 @@ export function WatermarkControlsPanel({
           <SakugaSlider
             label="Jarak Antar Tile (Mode Tiling)"
             name="tileGap"
-            min={5}
-            max={100}
+            min={WATERMARK_TILE_SPACING_MIN}
+            max={WATERMARK_TILE_SPACING_MAX}
             step={1}
             unit="%"
             value={config.tileSpacingPercent}

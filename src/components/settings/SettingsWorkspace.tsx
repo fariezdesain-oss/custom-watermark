@@ -24,7 +24,19 @@ import {
   type SakugaButtonHandle,
 } from "@/components/sakuga/SakugaButton";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
-import { RESULT_RETENTION_DAYS } from "@/core/constants";
+import {
+  RESULT_RETENTION_DAYS,
+  WATERMARK_MARGIN_MAX,
+  WATERMARK_MARGIN_MIN,
+  WATERMARK_OPACITY_MAX,
+  WATERMARK_OPACITY_MIN,
+  WATERMARK_ROTATION_MAX,
+  WATERMARK_ROTATION_MIN,
+  WATERMARK_SCALE_MAX,
+  WATERMARK_SCALE_MIN,
+  WATERMARK_TILE_SPACING_MAX,
+  WATERMARK_TILE_SPACING_MIN,
+} from "@/core/constants";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_CLIENT_USAGE,
@@ -58,6 +70,13 @@ function formatBytesMb(bytes: number): string {
 /**
  * Interactive Account & Default Watermark Settings page rendered at `/settings`.
  */
+type NumericSettingKey =
+  | "default_scale_percent"
+  | "default_opacity"
+  | "default_margin_percent"
+  | "default_rotation_deg"
+  | "default_tile_spacing_percent";
+
 export function SettingsWorkspace({
   initialSnapshot = null,
 }: SettingsWorkspaceProps) {
@@ -82,6 +101,9 @@ export function SettingsWorkspace({
   const [formState, setFormState] = useState<ClientSettingsPayload>(
     initialSnapshot?.settings ?? DEFAULT_CLIENT_SETTINGS,
   );
+  const [numberDrafts, setNumberDrafts] = useState<
+    Partial<Record<NumericSettingKey, string>>
+  >({});
   const [displayNameInput, setDisplayNameInput] = useState(
     initialSnapshot?.profile.display_name ?? "",
   );
@@ -107,7 +129,7 @@ export function SettingsWorkspace({
           setUsage(snapshot.usage);
           setFormState(snapshot.settings);
           setDisplayNameInput(snapshot.profile.display_name ?? "");
-          setTheme(snapshot.settings.theme);
+          setTheme(snapshot.settings.theme, { syncServer: false });
         })
         .catch((error: unknown) => {
           if (!mountedRef.current) return;
@@ -130,6 +152,13 @@ export function SettingsWorkspace({
 
   const handleSaveDefaults = async (event: FormEvent) => {
     event.preventDefault();
+    const trimmedName = displayNameInput.trim();
+    if (trimmedName.length < 2) {
+      setStatusState("error");
+      setStatusMessage("Nama tampilan akun minimal 2 karakter.");
+      return;
+    }
+
     setSaving(true);
     setStatusState("loading");
     setStatusMessage(
@@ -137,9 +166,8 @@ export function SettingsWorkspace({
     );
 
     try {
-      const trimmedName = displayNameInput.trim();
       const updated = await patchSettingsClient({
-        ...(trimmedName.length >= 2 ? { display_name: trimmedName } : {}),
+        display_name: trimmedName,
         default_mode: formState.default_mode,
         default_position_preset: formState.default_position_preset,
         default_x_ratio: formState.default_x_ratio,
@@ -157,6 +185,7 @@ export function SettingsWorkspace({
       setProfile(updated.profile);
       setUsage(updated.usage);
       setFormState(updated.settings);
+      setNumberDrafts({});
       setDisplayNameInput(updated.profile.display_name ?? "");
       saveBtnRef.current?.done(1.8);
       setStatusState("success");
@@ -176,7 +205,7 @@ export function SettingsWorkspace({
   };
 
   const handleSelectTheme = async (nextTheme: ThemePreference) => {
-    setTheme(nextTheme);
+    setTheme(nextTheme, { syncServer: false });
     setFormState((prev) => ({ ...prev, theme: nextTheme }));
     try {
       await patchSettingsClient({ theme: nextTheme });
@@ -237,7 +266,6 @@ export function SettingsWorkspace({
   const handleTopbarToggle = () => {
     const next = toggleLightDark();
     setFormState((prev) => ({ ...prev, theme: next }));
-    void patchSettingsClient({ theme: next }).catch(() => undefined);
   };
 
   const quotaTotalMb = Math.round(
@@ -327,9 +355,12 @@ export function SettingsWorkspace({
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <ScrollWordHeading as="h2" className="text-lg font-extrabold">
+                  <h2
+                    className="text-lg font-extrabold"
+                    style={{ fontFamily: "var(--vk-font-display)" }}
+                  >
                     {profile.display_name || "Akun Watermark Studio"}
-                  </ScrollWordHeading>
+                  </h2>
                   <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
                     {profile.email} · Akun Terisolasi
                   </p>
@@ -440,7 +471,9 @@ export function SettingsWorkspace({
                       <option value="bottom-right">Kanan Bawah</option>
                       <option value="bottom-left">Kiri Bawah</option>
                       <option value="bottom-center">Tengah Bawah</option>
+                      <option value="middle-left">Tengah Kiri</option>
                       <option value="center">Tengah Kanvas</option>
+                      <option value="middle-right">Tengah Kanan</option>
                       <option value="top-left">Kiri Atas</option>
                       <option value="top-center">Tengah Atas</option>
                       <option value="top-right">Kanan Atas</option>
@@ -454,35 +487,71 @@ export function SettingsWorkspace({
                     <input
                       id="def-scale"
                       type="number"
-                      min={5}
-                      max={80}
+                      min={WATERMARK_SCALE_MIN}
+                      max={WATERMARK_SCALE_MAX}
                       className="cel-input"
-                      value={formState.default_scale_percent}
-                      onChange={(event) =>
-                        setFormState((prev) => ({
+                      value={
+                        numberDrafts.default_scale_percent ??
+                        String(formState.default_scale_percent)
+                      }
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setNumberDrafts((prev) => ({
                           ...prev,
-                          default_scale_percent: Number(event.target.value),
-                        }))
+                          default_scale_percent: raw,
+                        }));
+                        const parsed = Number(raw);
+                        if (raw.trim() !== "" && Number.isFinite(parsed)) {
+                          setFormState((prev) => ({
+                            ...prev,
+                            default_scale_percent: parsed,
+                          }));
+                        }
+                      }}
+                      onBlur={() =>
+                        setNumberDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next.default_scale_percent;
+                          return next;
+                        })
                       }
                     />
                   </div>
 
                   <div className="grid gap-1.5">
                     <label htmlFor="def-opacity" className="text-xs font-bold">
-                      Opacity Default (1-100%)
+                      Opacity Default (0-100%)
                     </label>
                     <input
                       id="def-opacity"
                       type="number"
-                      min={1}
-                      max={100}
+                      min={WATERMARK_OPACITY_MIN}
+                      max={WATERMARK_OPACITY_MAX}
                       className="cel-input"
-                      value={formState.default_opacity}
-                      onChange={(event) =>
-                        setFormState((prev) => ({
+                      value={
+                        numberDrafts.default_opacity ??
+                        String(formState.default_opacity)
+                      }
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setNumberDrafts((prev) => ({
                           ...prev,
-                          default_opacity: Number(event.target.value),
-                        }))
+                          default_opacity: raw,
+                        }));
+                        const parsed = Number(raw);
+                        if (raw.trim() !== "" && Number.isFinite(parsed)) {
+                          setFormState((prev) => ({
+                            ...prev,
+                            default_opacity: parsed,
+                          }));
+                        }
+                      }}
+                      onBlur={() =>
+                        setNumberDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next.default_opacity;
+                          return next;
+                        })
                       }
                     />
                   </div>
@@ -494,15 +563,33 @@ export function SettingsWorkspace({
                     <input
                       id="def-margin"
                       type="number"
-                      min={0}
-                      max={25}
+                      min={WATERMARK_MARGIN_MIN}
+                      max={WATERMARK_MARGIN_MAX}
                       className="cel-input"
-                      value={formState.default_margin_percent}
-                      onChange={(event) =>
-                        setFormState((prev) => ({
+                      value={
+                        numberDrafts.default_margin_percent ??
+                        String(formState.default_margin_percent)
+                      }
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setNumberDrafts((prev) => ({
                           ...prev,
-                          default_margin_percent: Number(event.target.value),
-                        }))
+                          default_margin_percent: raw,
+                        }));
+                        const parsed = Number(raw);
+                        if (raw.trim() !== "" && Number.isFinite(parsed)) {
+                          setFormState((prev) => ({
+                            ...prev,
+                            default_margin_percent: parsed,
+                          }));
+                        }
+                      }}
+                      onBlur={() =>
+                        setNumberDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next.default_margin_percent;
+                          return next;
+                        })
                       }
                     />
                   </div>
@@ -514,15 +601,37 @@ export function SettingsWorkspace({
                     <input
                       id="def-rotation"
                       type="number"
-                      min={-180}
-                      max={180}
+                      min={WATERMARK_ROTATION_MIN}
+                      max={WATERMARK_ROTATION_MAX}
                       className="cel-input"
-                      value={formState.default_rotation_deg}
-                      onChange={(event) =>
-                        setFormState((prev) => ({
+                      value={
+                        numberDrafts.default_rotation_deg ??
+                        String(formState.default_rotation_deg)
+                      }
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setNumberDrafts((prev) => ({
                           ...prev,
-                          default_rotation_deg: Number(event.target.value),
-                        }))
+                          default_rotation_deg: raw,
+                        }));
+                        const parsed = Number(raw);
+                        if (
+                          raw.trim() !== "" &&
+                          raw.trim() !== "-" &&
+                          Number.isFinite(parsed)
+                        ) {
+                          setFormState((prev) => ({
+                            ...prev,
+                            default_rotation_deg: parsed,
+                          }));
+                        }
+                      }}
+                      onBlur={() =>
+                        setNumberDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next.default_rotation_deg;
+                          return next;
+                        })
                       }
                     />
                   </div>
@@ -534,17 +643,33 @@ export function SettingsWorkspace({
                     <input
                       id="def-tile-gap"
                       type="number"
-                      min={5}
-                      max={200}
+                      min={WATERMARK_TILE_SPACING_MIN}
+                      max={WATERMARK_TILE_SPACING_MAX}
                       className="cel-input"
-                      value={formState.default_tile_spacing_percent}
-                      onChange={(event) =>
-                        setFormState((prev) => ({
+                      value={
+                        numberDrafts.default_tile_spacing_percent ??
+                        String(formState.default_tile_spacing_percent)
+                      }
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setNumberDrafts((prev) => ({
                           ...prev,
-                          default_tile_spacing_percent: Number(
-                            event.target.value,
-                          ),
-                        }))
+                          default_tile_spacing_percent: raw,
+                        }));
+                        const parsed = Number(raw);
+                        if (raw.trim() !== "" && Number.isFinite(parsed)) {
+                          setFormState((prev) => ({
+                            ...prev,
+                            default_tile_spacing_percent: parsed,
+                          }));
+                        }
+                      }}
+                      onBlur={() =>
+                        setNumberDrafts((prev) => {
+                          const next = { ...prev };
+                          delete next.default_tile_spacing_percent;
+                          return next;
+                        })
                       }
                     />
                   </div>
@@ -711,7 +836,7 @@ export function SettingsWorkspace({
                   type="button"
                   disabled={loggingOut !== null}
                   onClick={() => void handleLogout("global")}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger)] px-4 text-xs font-extrabold text-white disabled:opacity-50"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-4 text-xs font-extrabold text-[var(--vk-color-danger-contrast)] disabled:opacity-50"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>

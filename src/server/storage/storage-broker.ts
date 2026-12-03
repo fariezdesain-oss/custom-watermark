@@ -131,7 +131,9 @@ export function assertUserOwnedStorageKey(
   }
 
   const filenamePattern =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|jpeg|webp|mp4)$/i;
+    expectedFolder === "results"
+      ? /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|jpeg|webp|mp4)$/i
+      : /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|jpeg|webp)$/i;
   if (!filename || !filenamePattern.test(filename)) {
     throw new ApiHttpError(
       400,
@@ -166,6 +168,7 @@ export class S3CompatibleStorageAdapter implements ObjectStorageAdapter {
         secretAccessKey: config.secretAccessKey,
       },
       forcePathStyle: true,
+      requestChecksumCalculation: "WHEN_REQUIRED",
     });
   }
 

@@ -15,7 +15,10 @@ export interface EditorPresetSectionProps {
   currentWatermarkBlob: Blob | null;
   currentWatermarkName?: string;
   initialPresetIdToApply?: string | null;
+  disabled?: boolean;
+  allowAutoApply?: boolean;
   onApplyPreset: (preset: ClientPresetItem) => Promise<void> | void;
+  onPresetCreated?: (preset: ClientPresetItem) => void;
   onQuotaLoaded?: (usage: ClientQuotaUsage) => void;
   onError?: (message: string) => void;
   onSuccess?: (message: string) => void;
@@ -29,7 +32,10 @@ export function EditorPresetSection({
   currentWatermarkBlob,
   currentWatermarkName,
   initialPresetIdToApply,
+  disabled = false,
+  allowAutoApply = true,
   onApplyPreset,
+  onPresetCreated,
   onQuotaLoaded,
   onError,
   onSuccess,
@@ -38,6 +44,10 @@ export function EditorPresetSection({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const autoAppliedRef = useRef(false);
+  const allowAutoApplyRef = useRef(allowAutoApply);
+  useEffect(() => {
+    allowAutoApplyRef.current = allowAutoApply;
+  }, [allowAutoApply]);
 
   useEffect(() => {
     let active = true;
@@ -47,7 +57,7 @@ export function EditorPresetSection({
         setPresets(data.items);
         onQuotaLoaded?.(data.usage);
 
-        if (!autoAppliedRef.current) {
+        if (!autoAppliedRef.current && allowAutoApplyRef.current) {
           const target =
             (initialPresetIdToApply
               ? data.items.find((p) => p.id === initialPresetIdToApply)
@@ -70,18 +80,29 @@ export function EditorPresetSection({
   }, [initialPresetIdToApply, onApplyPreset, onQuotaLoaded]);
 
   const handleSaveCurrentAsPreset = async () => {
-    if (!currentWatermarkBlob) return;
+    if (!currentWatermarkBlob || disabled) return;
     setSaving(true);
     try {
+      const cleanedStem = currentWatermarkName
+        ?.replace(/\.(png|jpe?g|webp)$/i, "")
+        .trim();
       const baseName =
-        currentWatermarkName?.replace(/\.[^.]+$/, "") ||
-        `Preset ${presets.length + 1}`;
+        cleanedStem && cleanedStem.length > 0
+          ? cleanedStem
+          : `Preset ${presets.length + 1}`;
       const created = await uploadWatermarkPresetClient({
         file: currentWatermarkBlob,
         name: baseName.slice(0, 80),
         setAsDefault: presets.length === 0,
       });
       setPresets((prev) => [created, ...prev]);
+      onPresetCreated?.(created);
+      void fetchUserPresetsClient()
+        .then((refreshed) => {
+          setPresets(refreshed.items);
+          onQuotaLoaded?.(refreshed.usage);
+        })
+        .catch(() => undefined);
       onSuccess?.(`Preset "${created.name}" berhasil disimpan ke akun.`);
     } catch (error) {
       onError?.(
@@ -118,8 +139,9 @@ export function EditorPresetSection({
               <button
                 key={preset.id}
                 type="button"
+                disabled={disabled}
                 onClick={() => void onApplyPreset(preset)}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${isActive
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold disabled:opacity-50 ${isActive
                     ? "bg-[#FFE4F1] text-[#1D1A4A] shadow-[3px_3px_0_#FF5FA8]"
                     : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_2px_0_var(--sk-soft)]"
                   }`}
@@ -141,7 +163,7 @@ export function EditorPresetSection({
       {currentWatermarkBlob && !activePresetId ? (
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || disabled}
           onClick={() => void handleSaveCurrentAsPreset()}
           className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] disabled:opacity-50"
         >

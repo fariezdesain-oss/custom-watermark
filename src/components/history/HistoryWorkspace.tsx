@@ -59,8 +59,15 @@ function getConfigModeLabel(snapshot: unknown): string {
 function buildReuseHref(item: ClientResultItem): string {
   const basePath = item.media_type === "video" ? "/editor/video" : "/editor";
   const encoded = encodeWatermarkConfigParam(item.config_snapshot);
-  return encoded ? `${basePath}?config=${encoded}` : basePath;
+  const queryParts: string[] = [];
+  if (encoded) queryParts.push(`config=${encoded}`);
+  if (item.watermark_id) {
+    queryParts.push(`preset=${encodeURIComponent(item.watermark_id)}`);
+  }
+  return queryParts.length > 0 ? `${basePath}?${queryParts.join("&")}` : basePath;
 }
+
+const HISTORY_PAGE_SIZE = 24;
 
 /**
  * Interactive Account History Workspace rendered at `/history`.
@@ -68,6 +75,8 @@ function buildReuseHref(item: ClientResultItem): string {
 export function HistoryWorkspace() {
   const { theme, toggleLightDark } = useStudioTheme();
   const [items, setItems] = useState<ClientResultItem[]>([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [usage, setUsage] = useState<ClientQuotaUsage>({
     used_bytes: 0,
     storage_quota_bytes: USER_STORAGE_QUOTA_BYTES,
@@ -86,13 +95,18 @@ export function HistoryWorkspace() {
   } | null>(null);
 
   const mountedRef = useRef(true);
+  const serverPaginatedRef = useRef(false);
+  const skipNextQueryEffectRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
-    fetchUserResultsClient()
+    fetchUserResultsClient({ limit: HISTORY_PAGE_SIZE, offset: 0 })
       .then((data) => {
         if (!mountedRef.current) return;
+        serverPaginatedRef.current = data.total > data.items.length;
+        skipNextQueryEffectRef.current = true;
         setItems(data.items);
+        setTotalItems(data.total);
         setUsage(data.usage);
       })
       .catch((error: unknown) => {
@@ -112,6 +126,75 @@ export function HistoryWorkspace() {
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!serverPaginatedRef.current) return;
+    if (skipNextQueryEffectRef.current) {
+      skipNextQueryEffectRef.current = false;
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setLoadingMore(true);
+      fetchUserResultsClient({
+        mediaType: mediaFilter === "all" ? undefined : mediaFilter,
+        q: searchQuery.trim() || undefined,
+        limit: HISTORY_PAGE_SIZE,
+        offset: 0,
+      })
+        .then((data) => {
+          if (cancelled || !mountedRef.current) return;
+          setItems(data.items);
+          setTotalItems(data.total);
+          setUsage(data.usage);
+        })
+        .catch(() => {
+          // Keep current visible items on transient search/filter fetch failures.
+        })
+        .finally(() => {
+          if (!cancelled && mountedRef.current) setLoadingMore(false);
+        });
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [mediaFilter, searchQuery]);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || items.length >= totalItems) return;
+    setLoadingMore(true);
+    setFeedback(null);
+    try {
+      const data = await fetchUserResultsClient({
+        mediaType: mediaFilter === "all" ? undefined : mediaFilter,
+        q: searchQuery.trim() || undefined,
+        limit: HISTORY_PAGE_SIZE,
+        offset: items.length,
+      });
+      if (!mountedRef.current) return;
+      setItems((prev) => {
+        const seen = new Set(prev.map((row) => row.id));
+        const next = data.items.filter((row) => !seen.has(row.id));
+        return [...prev, ...next];
+      });
+      setTotalItems(data.total);
+      setUsage(data.usage);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setFeedback({
+        type: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat halaman riwayat berikutnya.",
+      });
+    } finally {
+      if (mountedRef.current) setLoadingMore(false);
+    }
+  };
 
   const counts = useMemo(() => {
     let image = 0;
@@ -179,6 +262,7 @@ export function HistoryWorkspace() {
     try {
       const res = await deleteResultClient(deleteTarget.id);
       setItems((prev) => prev.filter((row) => row.id !== res.deleted_id));
+      setTotalItems((prev) => Math.max(0, prev - 1));
       setUsage(res.usage);
       setFeedback({
         type: "success",
@@ -483,6 +567,29 @@ export function HistoryWorkspace() {
             })}
           </section>
         )}
+
+        {!loading && items.length < totalItems ? (
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <p className="cel-mono text-xs text-[var(--vk-color-muted)]">
+              Menampilkan {items.length} dari {totalItems} hasil tersimpan
+            </p>
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void handleLoadMore()}
+              className="cel-press-btn inline-flex min-h-11 items-center gap-2 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50"
+            >
+              {loadingMore ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  <span>Memuat Riwayat Lainnya...</span>
+                </>
+              ) : (
+                <span>Muat Lebih Banyak ({totalItems - items.length} lagi)</span>
+              )}
+            </button>
+          </div>
+        ) : null}
       </main>
 
       <CelModal
@@ -516,7 +623,7 @@ export function HistoryWorkspace() {
               type="button"
               disabled={deleteBusy}
               onClick={() => void handleConfirmDelete()}
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger)] px-4 text-xs font-extrabold text-white"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-4 text-xs font-extrabold text-[var(--vk-color-danger-contrast)]"
             >
               {deleteBusy ? "Menghapus..." : "Hapus Permanen"}
             </button>

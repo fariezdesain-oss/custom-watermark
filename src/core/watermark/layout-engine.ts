@@ -24,7 +24,7 @@ export interface WatermarkPlacement {
   alpha: number;
 }
 
-function clamp(value: number, min: number, max: number): number {
+export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
@@ -61,10 +61,15 @@ export function presetToNormalizedCenter(
   const marginX = safeW * (clamp(marginPercent, 0, 20) / 100);
   const marginY = safeH * (clamp(marginPercent, 0, 20) / 100);
 
-  const leftX = clamp((marginX + drawDim.width / 2) / safeW, 0, 1);
-  const rightX = clamp((safeW - marginX - drawDim.width / 2) / safeW, 0, 1);
-  const topY = clamp((marginY + drawDim.height / 2) / safeH, 0, 1);
-  const bottomY = clamp((safeH - marginY - drawDim.height / 2) / safeH, 0, 1);
+  const rawLeftX = clamp((marginX + drawDim.width / 2) / safeW, 0, 1);
+  const rawRightX = clamp((safeW - marginX - drawDim.width / 2) / safeW, 0, 1);
+  const rawTopY = clamp((marginY + drawDim.height / 2) / safeH, 0, 1);
+  const rawBottomY = clamp((safeH - marginY - drawDim.height / 2) / safeH, 0, 1);
+
+  const leftX = rawLeftX > rawRightX ? 0.5 : rawLeftX;
+  const rightX = rawLeftX > rawRightX ? 0.5 : rawRightX;
+  const topY = rawTopY > rawBottomY ? 0.5 : rawTopY;
+  const bottomY = rawTopY > rawBottomY ? 0.5 : rawBottomY;
 
   const horizontalMap: Record<WatermarkPositionPreset, number> = {
     "top-left": leftX,
@@ -107,8 +112,12 @@ export function computePlacements(
   watermarkDim: Dimensions,
   config: WatermarkConfig,
 ): WatermarkPlacement[] {
+  const safeMediaDim: Dimensions = {
+    width: Math.max(1, mediaDim.width),
+    height: Math.max(1, mediaDim.height),
+  };
   const drawSize = computeWatermarkDrawSize(
-    mediaDim,
+    safeMediaDim,
     watermarkDim,
     config.scalePercent,
   );
@@ -124,15 +133,15 @@ export function computePlacements(
           }
         : presetToNormalizedCenter(
             config.positionPreset,
-            mediaDim,
+            safeMediaDim,
             drawSize,
             config.marginPercent,
           );
 
     return [
       {
-        centerX: anchor.xRatio * mediaDim.width,
-        centerY: anchor.yRatio * mediaDim.height,
+        centerX: anchor.xRatio * safeMediaDim.width,
+        centerY: anchor.yRatio * safeMediaDim.height,
         width: drawSize.width,
         height: drawSize.height,
         rotationRad,
@@ -143,20 +152,20 @@ export function computePlacements(
 
   const gapPx = Math.max(
     8,
-    mediaDim.width * (clamp(config.tileSpacingPercent, 5, 100) / 100),
+    safeMediaDim.width * (clamp(config.tileSpacingPercent, 5, 100) / 100),
   );
   const stepX = Math.max(24, drawSize.width + gapPx);
   const stepY = Math.max(24, drawSize.height + gapPx * 0.85);
 
   const marginX =
-    mediaDim.width * (clamp(config.marginPercent, 0, 20) / 100);
+    safeMediaDim.width * (clamp(config.marginPercent, 0, 20) / 100);
   const marginY =
-    mediaDim.height * (clamp(config.marginPercent, 0, 20) / 100);
+    safeMediaDim.height * (clamp(config.marginPercent, 0, 20) / 100);
 
   const startX = -stepX + marginX;
-  const endX = mediaDim.width + stepX - marginX;
+  const endX = safeMediaDim.width + stepX - marginX;
   const startY = -stepY + marginY;
-  const endY = mediaDim.height + stepY - marginY;
+  const endY = safeMediaDim.height + stepY - marginY;
 
   const placements: WatermarkPlacement[] = [];
   let rowIndex = 0;
@@ -202,9 +211,24 @@ export function computeResizeScalePercent(
   mediaRect: Rect,
   watermarkCenterPx: { x: number; y: number },
   pointerPos: { x: number; y: number },
+  options?: {
+    rotationDeg?: number;
+    watermarkAspectRatio?: number;
+  },
 ): number {
   const safeW = Math.max(1, mediaRect.width);
-  const halfWidthPx = Math.abs(pointerPos.x - watermarkCenterPx.x);
+  const dx = pointerPos.x - watermarkCenterPx.x;
+  const dy = pointerPos.y - watermarkCenterPx.y;
+  const rad = ((options?.rotationDeg ?? 0) * Math.PI) / 180;
+  const localX = dx * Math.cos(rad) + dy * Math.sin(rad);
+  const localY = -dx * Math.sin(rad) + dy * Math.cos(rad);
+  const halfWidthFromX = Math.abs(localX);
+  const aspect = options?.watermarkAspectRatio;
+  const halfWidthFromY =
+    aspect && Number.isFinite(aspect) && aspect > 0
+      ? Math.abs(localY) / aspect
+      : 0;
+  const halfWidthPx = Math.max(halfWidthFromX, halfWidthFromY);
   const nextScale = ((halfWidthPx * 2) / safeW) * 100;
   return Math.round(clamp(nextScale, 5, 100));
 }

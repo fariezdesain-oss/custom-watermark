@@ -1,5 +1,5 @@
-const APP_SHELL_CACHE = "wm-studio-shell-v4";
-const FFMPEG_VENDOR_CACHE = "wm-studio-ffmpeg-v1";
+const APP_SHELL_CACHE = "wm-studio-shell-v5";
+const FFMPEG_VENDOR_CACHE = "wm-studio-ffmpeg-vendor-v1";
 const VALID_CACHES = new Set([APP_SHELL_CACHE, FFMPEG_VENDOR_CACHE]);
 
 const PRECACHE_URLS = [
@@ -8,10 +8,25 @@ const PRECACHE_URLS = [
   "/toggle.js",
   "/progress.js",
   "/favicon.ico",
+  "/images/kumo-papercut-light.jpg",
+  "/images/kumo-papercut-dark.jpg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
 ];
+
+const PROTECTED_ROUTE_PREFIXES = [
+  "/editor",
+  "/presets",
+  "/history",
+  "/settings",
+];
+
+function isProtectedRoute(pathname) {
+  return PROTECTED_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix + "/"),
+  );
+}
 
 function isLocalhost(url) {
   return url.hostname === "localhost" || url.hostname === "127.0.0.1";
@@ -25,6 +40,7 @@ function isCacheFirstStaticPath(pathname, url) {
     pathname.startsWith("/vendor/ffmpeg/") ||
     pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/icons/") ||
+    pathname.startsWith("/images/") ||
     pathname === "/button.js" ||
     pathname === "/slider.js" ||
     pathname === "/toggle.js" ||
@@ -74,14 +90,14 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function handleCacheFirst(request, cacheName) {
+async function handleCacheFirst(request, cacheName, ignoreSearch = false) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, ignoreSearch ? { ignoreSearch: true } : undefined);
   if (cached) {
     return cached;
   }
   const response = await fetch(request);
-  if (response && response.ok) {
+  if (response && response.ok && !response.redirected) {
     await cache.put(request, response.clone());
   }
   return response;
@@ -91,7 +107,7 @@ async function handleNetworkFirst(request) {
   const cache = await caches.open(APP_SHELL_CACHE);
   try {
     const response = await fetch(request);
-    if (response && response.ok) {
+    if (response && response.ok && !response.redirected) {
       await cache.put(request, response.clone());
     }
     return response;
@@ -111,12 +127,12 @@ self.addEventListener("fetch", (event) => {
   }
 
   const url = new URL(request.url);
-  if (isSignedOrApiUrl(url)) {
+  if (isSignedOrApiUrl(url) || isProtectedRoute(url.pathname)) {
     return;
   }
 
   if (url.pathname.startsWith("/vendor/ffmpeg/")) {
-    event.respondWith(handleCacheFirst(request, FFMPEG_VENDOR_CACHE));
+    event.respondWith(handleCacheFirst(request, FFMPEG_VENDOR_CACHE, true));
     return;
   }
 

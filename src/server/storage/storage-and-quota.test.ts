@@ -16,6 +16,7 @@ import {
   assertUserOwnedStorageKey,
   buildUserObjectKey,
   InMemoryStorageAdapter,
+  S3CompatibleStorageAdapter,
   StorageBrokerService,
 } from "./storage-broker";
 
@@ -44,7 +45,10 @@ function createMockQuotaDb(opts: {
           whereSpies.push(condition);
           selectCall += 1;
           if (opts.expiredRows && selectCall === 1) {
-            return Promise.resolve(opts.expiredRows);
+            const p = Promise.resolve(opts.expiredRows);
+            return Object.assign(p, {
+              limit: vi.fn(async () => opts.expiredRows),
+            });
           }
           const idx = selectCall % 3;
           if (idx === 1) {
@@ -199,5 +203,94 @@ describe("QuotaAndRetentionService limits & cleanup (T-014)", () => {
     expect(summary).toEqual({ cleanedCount: 1, freedBytes: 4608 });
     expect(adapter.hasObject(resKey)).toBe(false);
     expect(adapter.hasObject(thumbKey)).toBe(false);
+  });
+
+  it("omits empty-payload CRC32 checksum from S3 presigned URLs, blocks .mp4 in image folders, and skips DB expire if S3 delete fails", async () => {
+    const s3 = new S3CompatibleStorageAdapter({
+      endpoint: "https://example-r2.local",
+      region: "auto",
+      bucket: "wm-private",
+      accessKeyId: "test_ak",
+      secretAccessKey: "test_sk",
+    });
+    const signedPut = await s3.createSignedUploadUrl({
+      key: "watermarks/usr_1/11111111-1111-4111-8111-111111111111.png",
+      contentType: "image/png",
+      expiresInSeconds: 600,
+    });
+    expect(signedPut).not.toContain("x-amz-checksum-crc32");
+
+    expect(() =>
+      assertUserOwnedStorageKey(
+        "watermarks/usr_1/11111111-1111-4111-8111-111111111111.mp4",
+        "watermarks",
+        "usr_1",
+      ),
+    ).toThrow();
+    expect(() =>
+      assertUserOwnedStorageKey(
+        "thumbnails/usr_1/11111111-1111-4111-8111-111111111111.mp4",
+        "thumbnails",
+        "usr_1",
+      ),
+    ).toThrow();
+
+    const failingAdapter = new InMemoryStorageAdapter();
+    const resKey = buildUserObjectKey("results", "usr_1", "png");
+    failingAdapter.deleteObject = vi.fn(async () => {
+      throw new Error("R2 transient 503");
+    });
+    const broker = new StorageBrokerService(failingAdapter);
+    const { mockDb } = createMockQuotaDb({
+      expiredRows: [
+        {
+          id: "res_fail",
+          userId: "usr_1",
+          storageKey: resKey,
+          thumbnailStorageKey: null,
+          fileSizeBytes: 4096,
+          thumbnailSizeBytes: 0,
+        },
+      ],
+    });
+    const summary = await cleanupExpiredResults(new Date(), mockDb, broker);
+    expect(summary).toEqual({ cleanedCount: 0, freedBytes: 0 });
+    expect(mockDb.update).not.toHaveBeenCalled();
+  });
+
+  it("cleans > 100 expired results across multiple batches (P1-8)", async () => {
+    const adapter = new InMemoryStorageAdapter();
+    const broker = new StorageBrokerService(adapter);
+
+    const allExpired = Array.from({ length: 105 }, (_, i) => {
+      const key = buildUserObjectKey("results", "usr_batch", "png");
+      adapter.seedObject(key, 100, "image/png");
+      return {
+        id: `res_${i}`,
+        userId: "usr_batch",
+        storageKey: key,
+        thumbnailStorageKey: null,
+        fileSizeBytes: 100,
+        thumbnailSizeBytes: 0,
+      };
+    });
+
+    const batchDb = {
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            limit: vi.fn(async (lim: number) => allExpired.splice(0, lim)),
+          })),
+        })),
+      })),
+      update: vi.fn(() => ({
+        set: vi.fn(() => ({
+          where: vi.fn(async () => undefined),
+        })),
+      })),
+    } as unknown as Database;
+
+    const summary = await cleanupExpiredResults(new Date(), batchDb, broker);
+    expect(summary).toEqual({ cleanedCount: 105, freedBytes: 10500 });
   });
 });

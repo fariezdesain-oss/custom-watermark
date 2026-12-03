@@ -3,6 +3,16 @@ import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_IMAGE_UPLOAD_BYTES,
   MAX_PRESET_FILE_BYTES,
+  WATERMARK_MARGIN_MAX,
+  WATERMARK_MARGIN_MIN,
+  WATERMARK_OPACITY_MAX,
+  WATERMARK_OPACITY_MIN,
+  WATERMARK_ROTATION_MAX,
+  WATERMARK_ROTATION_MIN,
+  WATERMARK_SCALE_MAX,
+  WATERMARK_SCALE_MIN,
+  WATERMARK_TILE_SPACING_MAX,
+  WATERMARK_TILE_SPACING_MIN,
 } from "@/core/constants";
 
 export const watermarkModeSchema = z.enum(["single", "tiling"]);
@@ -32,11 +42,15 @@ export const watermarkConfigSchema = z.object({
   positionPreset: watermarkPositionPresetSchema.default("bottom-right"),
   xRatio: z.number().min(0).max(1).default(0.9),
   yRatio: z.number().min(0).max(1).default(0.9),
-  scalePercent: z.number().min(5).max(100).default(22),
-  opacity: z.number().min(0).max(100).default(78),
-  marginPercent: z.number().min(0).max(20).default(4),
-  rotationDeg: z.number().min(-180).max(180).default(0),
-  tileSpacingPercent: z.number().min(5).max(100).default(24),
+  scalePercent: z.number().min(WATERMARK_SCALE_MIN).max(WATERMARK_SCALE_MAX).default(22),
+  opacity: z.number().min(WATERMARK_OPACITY_MIN).max(WATERMARK_OPACITY_MAX).default(78),
+  marginPercent: z.number().min(WATERMARK_MARGIN_MIN).max(WATERMARK_MARGIN_MAX).default(4),
+  rotationDeg: z.number().min(WATERMARK_ROTATION_MIN).max(WATERMARK_ROTATION_MAX).default(0),
+  tileSpacingPercent: z
+    .number()
+    .min(WATERMARK_TILE_SPACING_MIN)
+    .max(WATERMARK_TILE_SPACING_MAX)
+    .default(24),
   imageFormat: exportImageFormatSchema.default("png"),
   jpegQuality: z.number().min(0.1).max(1).default(0.92),
 });

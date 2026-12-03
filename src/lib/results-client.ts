@@ -2,10 +2,12 @@ import {
   watermarkConfigSchema,
   type WatermarkConfig,
 } from "@/core/domain/watermark-config";
+import { renderWatermarkOverlayPng } from "@/core/media/canvas-engine";
 import type { ClientQuotaUsage } from "@/lib/preset-client";
 
 export interface ClientResultItem {
   id: string;
+  watermark_id: string | null;
   media_type: "image" | "video";
   original_filename: string;
   output_format: string;
@@ -65,7 +67,9 @@ export function parseWatermarkConfigParam(
 ): WatermarkConfig | undefined {
   if (!raw) return undefined;
   try {
-    const decoded = raw.startsWith("%7B") ? decodeURIComponent(raw) : raw;
+    const decoded = raw.toLowerCase().startsWith("%7b")
+      ? decodeURIComponent(raw)
+      : raw;
     const json = JSON.parse(decoded) as unknown;
     const parsed = watermarkConfigSchema.safeParse(json);
     return parsed.success ? parsed.data : undefined;
@@ -103,6 +107,8 @@ export async function saveResultToAccountClient(
   input: SaveResultInput,
 ): Promise<{ item: ClientResultItem; usage: ClientQuotaUsage }> {
   const thumbSize = input.thumbnailBlob?.size ?? 0;
+  const thumbMime: "image/webp" | "image/png" =
+    input.thumbnailBlob?.type === "image/png" ? "image/png" : "image/webp";
 
   const presignRes = await fetch("/api/results/presign", {
     method: "POST",
@@ -114,6 +120,7 @@ export async function saveResultToAccountClient(
       mime_type: input.mimeType,
       file_size_bytes: input.resultBlob.size,
       thumbnail_size_bytes: thumbSize,
+      thumbnail_mime_type: thumbMime,
       width: input.width ?? null,
       height: input.height ?? null,
       duration_seconds: input.durationSeconds ?? null,
@@ -132,53 +139,67 @@ export async function saveResultToAccountClient(
   }
 
   const presignData = (await presignRes.json()) as {
-    result_id: string;
-    upload_url: string;
-    thumbnail_upload_url: string;
+    result_id?: string;
+    upload_url?: string;
+    thumbnail_upload_url?: string;
   };
-
-  const putMain = await fetch(presignData.upload_url, {
-    method: "PUT",
-    headers: { "Content-Type": input.mimeType },
-    body: input.resultBlob,
-  });
-
-  if (!putMain.ok) {
-    throw new Error(
-      "Gagal mengunggah file hasil ke storage privat R2/B2. Unduh lokal tetap tersedia.",
-    );
+  if (!presignData.result_id || !presignData.upload_url) {
+    throw new Error("Respons presign upload dari server tidak lengkap.");
   }
 
-  if (input.thumbnailBlob && input.thumbnailBlob.size > 0) {
-    const putThumb = await fetch(presignData.thumbnail_upload_url, {
+  try {
+    const putMain = await fetch(presignData.upload_url, {
       method: "PUT",
-      headers: { "Content-Type": "image/webp" },
-      body: input.thumbnailBlob,
+      headers: { "Content-Type": input.mimeType },
+      body: input.resultBlob,
     });
-    if (!putThumb.ok) {
-      throw new Error("Gagal mengunggah thumbnail pratinjau ke storage privat.");
+
+    if (!putMain.ok) {
+      throw new Error(
+        "Gagal mengunggah file hasil ke storage privat R2/B2. Unduh lokal tetap tersedia.",
+      );
     }
+
+    if (
+      input.thumbnailBlob &&
+      input.thumbnailBlob.size > 0 &&
+      presignData.thumbnail_upload_url
+    ) {
+      const putThumb = await fetch(presignData.thumbnail_upload_url, {
+        method: "PUT",
+        headers: { "Content-Type": thumbMime },
+        body: input.thumbnailBlob,
+      });
+      if (!putThumb.ok) {
+        throw new Error("Gagal mengunggah thumbnail pratinjau ke storage privat.");
+      }
+    }
+
+    const confirmRes = await fetch("/api/results/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ result_id: presignData.result_id }),
+    });
+
+    if (!confirmRes.ok) {
+      throw new Error(
+        await parseErrorMessage(
+          confirmRes,
+          "Gagal mengonfirmasi penyimpanan hasil ke riwayat.",
+        ),
+      );
+    }
+
+    return (await confirmRes.json()) as {
+      item: ClientResultItem;
+      usage: ClientQuotaUsage;
+    };
+  } catch (error) {
+    await fetch(`/api/results/${encodeURIComponent(presignData.result_id)}`, {
+      method: "DELETE",
+    }).catch(() => undefined);
+    throw error;
   }
-
-  const confirmRes = await fetch("/api/results/confirm", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ result_id: presignData.result_id }),
-  });
-
-  if (!confirmRes.ok) {
-    throw new Error(
-      await parseErrorMessage(
-        confirmRes,
-        "Gagal mengonfirmasi penyimpanan hasil ke riwayat.",
-      ),
-    );
-  }
-
-  return (await confirmRes.json()) as {
-    item: ClientResultItem;
-    usage: ClientQuotaUsage;
-  };
 }
 
 export async function getResultDownloadUrlClient(id: string): Promise<{
@@ -228,10 +249,20 @@ export async function deleteResultClient(
 export async function captureVideoWebpThumbnail(
   videoEl: HTMLVideoElement | null,
   maxDimension: number = 400,
+  watermarkOverlay?: {
+    watermarkBlob: Blob;
+    config: WatermarkConfig;
+  },
 ): Promise<Blob | null> {
-  if (!videoEl || videoEl.videoWidth <= 0 || videoEl.videoHeight <= 0) {
+  if (
+    !videoEl ||
+    videoEl.readyState < 2 ||
+    videoEl.videoWidth <= 0 ||
+    videoEl.videoHeight <= 0
+  ) {
     return null;
   }
+  const canvas = document.createElement("canvas");
   try {
     const scale = Math.min(
       1,
@@ -239,16 +270,37 @@ export async function captureVideoWebpThumbnail(
     );
     const width = Math.max(1, Math.round(videoEl.videoWidth * scale));
     const height = Math.max(1, Math.round(videoEl.videoHeight * scale));
-    const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(videoEl, 0, 0, width, height);
+
+    if (watermarkOverlay && typeof createImageBitmap === "function") {
+      try {
+        const overlayPng = await renderWatermarkOverlayPng(
+          { width, height },
+          watermarkOverlay.watermarkBlob,
+          watermarkOverlay.config,
+        );
+        const overlayBitmap = await createImageBitmap(overlayPng);
+        try {
+          ctx.drawImage(overlayBitmap, 0, 0, width, height);
+        } finally {
+          overlayBitmap.close?.();
+        }
+      } catch {
+        // Keep base video frame thumbnail if watermark overlay decoding fails in test env.
+      }
+    }
+
     return await new Promise<Blob | null>((resolve) => {
       canvas.toBlob((blob) => resolve(blob), "image/webp", 0.8);
     });
   } catch {
     return null;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }

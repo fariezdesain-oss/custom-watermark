@@ -5,7 +5,7 @@ Gunakan istilah baku berikut secara konsisten di kode, skema database, API, peng
 | Istilah Baku | Definisi |
 | :--- | :--- |
 | **Media Sumber** | File gambar (hingga 100 MB, JPG/PNG/WebP) atau video lokal (MP4/WebM/MOV) milik pengguna yang akan diberi watermark. Tidak pernah diunggah ke server pemrosesan. |
-| **Watermark Custom** | File gambar milik pengguna sendiri (PNG transparan sebagai format utama, JPG, atau WebP; maks 10 MB) yang ditempelkan di atas Media Sumber. |
+| **Watermark Custom** | Aset watermark milik pengguna yang ditempelkan di atas Media Sumber, bersumber dari unggahan gambar (PNG transparan, JPG, atau WebP; maks 10 MB), **Tulisan** (teks dengan gaya font dan warna solid/gradasi), atau **Tanda Tangan** (goresan asli/penyesuaian gaya atau font tanda tangan dengan warna solid/gradasi) yang dirasterisasi menjadi PNG transparan lokal di browser. |
 | **Preset Watermark** | File Watermark Custom beserta metadata dimensinya yang disimpan ke ruang privat akun (`watermarks/{user_id}/{uuid}.{ext}`) agar dapat dipakai ulang sekali klik. |
 | **Konfigurasi Watermark** | Kumpulan parameter visual watermark: mode (`single` atau `tiling`), preset posisi atau koordinat normalisasi `(x, y)`, ukuran `%` lebar media (`5%` sampai `100%`), opacity (`0%` sampai `100%`), margin tepi (`0%` sampai `20%`), rotasi (`-180` sampai `180` derajat), dan jarak tiling (`5%` sampai `100%`). |
 | **Mode Single** | Penempatan satu instance Watermark Custom pada posisi tertentu (via 5 preset posisi atau geser manual `custom`) agar media tetap bersih dan estetik. |

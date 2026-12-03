@@ -149,9 +149,11 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
 
                 <SakugaButton
                   variant="secondary"
-                  onClick={() => router.push("/register")}
+                  onClick={() =>
+                    router.push(isAuthenticated ? "/presets" : "/register")
+                  }
                 >
-                  Daftar Akun Baru
+                  {isAuthenticated ? "Kelola Preset Saya" : "Daftar Akun Baru"}
                 </SakugaButton>
               </div>
 
@@ -293,9 +295,11 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                 </SakugaButton>
                 <SakugaButton
                   variant="secondary"
-                  onClick={() => router.push("/register")}
+                  onClick={() =>
+                    router.push(isAuthenticated ? "/history" : "/register")
+                  }
                 >
-                  Buat Akun Baru
+                  {isAuthenticated ? "Lihat Riwayat" : "Buat Akun Baru"}
                 </SakugaButton>
               </div>
             </CelMotionCard>
@@ -316,10 +320,10 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
               {isAuthenticated ? "Buka Editor" : "Masuk"}
             </Link>
             <Link
-              href="/register"
+              href={isAuthenticated ? "/presets" : "/register"}
               className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
             >
-              Daftar
+              {isAuthenticated ? "Preset Saya" : "Daftar"}
             </Link>
           </div>
         </div>

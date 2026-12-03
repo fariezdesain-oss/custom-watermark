@@ -29,5 +29,10 @@ describe("RegisterForm component (T-008)", () => {
       <RegisterForm nextPath="/editor" googleOAuthEnabled={false} />,
     );
     expect(disabledOAuthHtml).toContain("GOOGLE_CLIENT_ID");
+
+    const oauthErrHtml = renderToStaticMarkup(
+      <RegisterForm nextPath="/editor" oauthError="access_denied" />,
+    );
+    expect(oauthErrHtml).toContain("access_denied");
   });
 });

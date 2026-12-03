@@ -112,24 +112,24 @@ export function HeroMotionGraphCard() {
       immediate
       hoverStyle="lift"
       ariaLabel="Pratinjau antarmuka editor anime"
-      className="overflow-hidden rounded-2xl border-[3px] border-[#1D1A4A] bg-[#1D1A4A] text-[#FFF8F3] shadow-[7px_8px_0_#FF5FA8]"
+      className="overflow-hidden rounded-2xl border-[3px] border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[7px_8px_0_var(--sk-acc)]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#35306E] bg-[#262259] px-4 py-2.5 text-xs">
-        <span className="cel-mono text-[#FDE68A]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--hero-panel-border)] bg-[var(--vk-color-surface-alt)] px-4 py-2.5 text-xs">
+        <span className="cel-mono font-semibold text-[var(--hero-header-filename)]">
           ilustrasi-karakter.png (1920 x 1080)
         </span>
-        <span className="cel-mono font-bold text-[#F9A8D4]">
+        <span className="cel-mono font-bold text-[var(--hero-header-accent)]">
           Mode {activeScene.mode} · 100% Lokal
         </span>
       </div>
 
       <div className="grid gap-4 p-4 sm:grid-cols-[1fr_188px]">
         <div
-          className="relative flex min-h-[228px] items-center justify-center overflow-hidden rounded-xl border-2 border-[#49428A] p-4"
+          className="relative flex min-h-[228px] items-center justify-center overflow-hidden rounded-xl border-2 border-[var(--hero-panel-border)] p-4"
           style={{
-            backgroundColor: "#242052",
+            backgroundColor: "var(--stage-checker-bg)",
             backgroundImage:
-              "linear-gradient(45deg, #2F2A68 25%, transparent 25%), linear-gradient(-45deg, #2F2A68 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2F2A68 75%), linear-gradient(-45deg, transparent 75%, #2F2A68 75%)",
+              "linear-gradient(45deg, var(--stage-checker-tile) 25%, transparent 25%), linear-gradient(-45deg, var(--stage-checker-tile) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--stage-checker-tile) 75%), linear-gradient(-45deg, transparent 75%, var(--stage-checker-tile) 75%)",
             backgroundSize: "20px 20px",
             backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
           }}
@@ -145,7 +145,7 @@ export function HeroMotionGraphCard() {
                 ? { duration: 4, repeat: Infinity, ease: "easeInOut" }
                 : { duration: 0.2 }
             }
-            className="relative h-44 w-[86%] overflow-hidden rounded-lg border-2 border-white shadow-[4px_4px_0_#121030]"
+            className="relative h-44 w-[86%] overflow-hidden rounded-lg border-2 border-[var(--hero-artwork-border)] shadow-[4px_4px_0_var(--sk-soft)]"
             style={{
               background:
                 "linear-gradient(135deg, #8F8DF7 0%, #5A4FD8 48%, #FF5FA8 100%)",
@@ -204,11 +204,11 @@ export function HeroMotionGraphCard() {
                 }}
                 className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 -rotate-16 rounded-md border border-dashed border-[#FEF08A]/75 bg-[#1D1A4A]/70 px-2 py-0.5 text-[10px] font-extrabold tracking-wider whitespace-nowrap text-white"
               >
-                KIRA STUDIO
+                Watermark
               </motion.div>
             ))}
 
-            {/* Primary Single-mode moving KIRA STUDIO watermark */}
+            {/* Primary Single-mode moving Watermark badge */}
             <motion.div
               initial={false}
               animate={{
@@ -258,67 +258,69 @@ export function HeroMotionGraphCard() {
                 }
                 className="absolute -right-1 -bottom-1 h-2 w-2 rounded-full bg-[#FF5FA8]"
               />
-              KIRA STUDIO
+              Watermark
             </motion.div>
           </motion.div>
         </div>
 
-        <div className="flex flex-col gap-3 rounded-xl border-2 border-[#49428A] bg-[#262259] p-3 text-xs">
-          <div className="flex items-center justify-between border-b border-[#49428A] pb-2">
-            <span className="text-[#C9C3E6]">Mode</span>
+        <div className="flex flex-col gap-3 rounded-xl border-2 border-[var(--hero-panel-border)] bg-[var(--vk-color-surface-alt)] p-3 text-xs">
+          <div className="flex items-center justify-between border-b border-[var(--hero-panel-border)] pb-2">
+            <span className="text-[var(--vk-color-muted)]">Mode</span>
             <motion.strong
               key={activeScene.mode}
               initial={false}
               animate={{ opacity: 1, y: 0 }}
-              className="cel-mono text-white"
+              className="cel-mono text-[var(--vk-color-text)]"
             >
               {activeScene.mode}
             </motion.strong>
           </div>
-          <div className="flex items-center justify-between border-b border-[#49428A] pb-2">
-            <span className="text-[#C9C3E6]">Posisi</span>
+          <div className="flex items-center justify-between border-b border-[var(--hero-panel-border)] pb-2">
+            <span className="text-[var(--vk-color-muted)]">Posisi</span>
             <motion.strong
               key={activeScene.positionLabel}
               initial={false}
               animate={{ opacity: 1, y: 0 }}
-              className="cel-mono text-white"
+              className="cel-mono text-[var(--vk-color-text)]"
             >
               {activeScene.positionLabel}
             </motion.strong>
           </div>
           <div>
-            <div className="flex justify-between text-[#F5F0FF]">
+            <div className="flex justify-between font-medium text-[var(--vk-color-text)]">
               <span>Ukuran</span>
               <span className="cel-mono">{activeScene.sizePercent}%</span>
             </div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#3E3878]">
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--sk-track)]">
               <motion.div
                 initial={false}
                 animate={{ width: `${activeScene.sizePercent}%` }}
                 transition={{ type: "spring", stiffness: 160, damping: 22 }}
-                className="h-full rounded-full bg-[#FF5FA8]"
+                className="h-full rounded-full bg-[var(--vk-color-primary)]"
               />
             </div>
           </div>
           <div>
-            <div className="flex justify-between text-[#F5F0FF]">
+            <div className="flex justify-between font-medium text-[var(--vk-color-text)]">
               <span>Opacity</span>
               <span className="cel-mono">{activeScene.opacityPercent}%</span>
             </div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#3E3878]">
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--sk-track)]">
               <motion.div
                 initial={false}
                 animate={{ width: `${activeScene.opacityPercent}%` }}
                 transition={{ type: "spring", stiffness: 160, damping: 22 }}
-                className="h-full rounded-full bg-[#FF5FA8]"
+                className="h-full rounded-full bg-[var(--vk-color-primary)]"
               />
             </div>
           </div>
           <div className="flex items-center justify-between pt-1">
-            <span className="text-[#C9C3E6]">Format</span>
-            <strong className="cel-mono text-white">PNG / MP4</strong>
+            <span className="text-[var(--vk-color-muted)]">Format</span>
+            <strong className="cel-mono text-[var(--vk-color-text)]">
+              PNG / MP4
+            </strong>
           </div>
-          <div className="border-t border-[#49428A] pt-2">
+          <div className="border-t border-[var(--hero-panel-border)] pt-2">
             <button
               type="button"
               onClick={() => setIsPaused((prev) => !prev)}
@@ -326,10 +328,10 @@ export function HeroMotionGraphCard() {
                 isPaused ? "Putar animasi pratinjau" : "Jeda animasi pratinjau"
               }
               aria-pressed={isPaused}
-              className="flex min-h-12 w-full items-center justify-between rounded-lg border-2 border-[#49428A] bg-[#1D1A4A] px-2.5 text-[11px] font-bold text-[#F5F0FF] transition-colors hover:border-[#FF5FA8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5FA8]"
+              className="flex min-h-12 w-full items-center justify-between rounded-lg border-2 border-[var(--hero-panel-border)] bg-[var(--vk-color-surface)] px-2.5 text-[11px] font-bold text-[var(--vk-color-text)] transition-colors hover:border-[var(--vk-color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vk-color-primary)]"
             >
-              <span className="text-[#C9C3E6]">Pratinjau</span>
-              <span className="cel-mono inline-flex items-center gap-1.5 text-[#F9A8D4]">
+              <span className="text-[var(--vk-color-muted)]">Pratinjau</span>
+              <span className="cel-mono inline-flex items-center gap-1.5 text-[var(--hero-header-accent)]">
                 {isPaused ? (
                   <>
                     <Play className="h-3.5 w-3.5" aria-hidden="true" />

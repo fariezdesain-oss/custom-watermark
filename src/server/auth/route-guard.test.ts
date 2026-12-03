@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { config as proxyConfig, proxy } from "@/proxy";
 import {
+  buildEditorPathWithQuery,
   isProtectedPath,
   sanitizeNextPath,
 } from "@/server/auth/route-guard";
@@ -55,6 +56,12 @@ describe("Route protection proxy without Guest Mode (T-005)", () => {
       `http://localhost:3000/login?next=${encodeURIComponent("/editor?mode=tiling")}`,
     );
     expect(sanitizeNextPath("//evil.example/steal")).toBe("/editor");
+    expect(sanitizeNextPath("/\\evil.com")).toBe("/editor");
+    expect(sanitizeNextPath("/%5cevil.com")).toBe("/editor");
+    expect(sanitizeNextPath("/editor?guest=1")).toBe("/editor");
+    expect(sanitizeNextPath("/editor?guest=1&mode=tiling")).toBe(
+      "/editor?mode=tiling",
+    );
   });
 
   it("allows authenticated users with Better Auth session cookie to proceed", () => {
@@ -69,5 +76,20 @@ describe("Route protection proxy without Guest Mode (T-005)", () => {
       expect(res.headers.get("location")).toBeNull();
       expect(res.headers.get("x-middleware-next")).toBe("1");
     }
+  });
+
+  it("rebuilds editor path preserving preset and config query parameters", () => {
+    expect(buildEditorPathWithQuery("/editor", {})).toBe("/editor");
+    expect(
+      buildEditorPathWithQuery("/editor", {
+        preset: "wm-123",
+        config: '{"opacity":70}',
+      }),
+    ).toBe("/editor?preset=wm-123&config=%7B%22opacity%22%3A70%7D");
+    expect(
+      buildEditorPathWithQuery("/editor/video", {
+        preset: "wm-9",
+      }),
+    ).toBe("/editor/video?preset=wm-9");
   });
 });

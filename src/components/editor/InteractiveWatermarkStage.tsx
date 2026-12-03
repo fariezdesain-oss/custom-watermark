@@ -286,7 +286,7 @@ export function InteractiveWatermarkStage({
 
       <div
         data-lenis-prevent
-        className="relative flex min-h-[280px] items-center justify-center overflow-auto rounded-2xl border-[3px] border-[#1D1A4A] p-3 shadow-[7px_8px_0_#FF5FA8] sm:min-h-[360px] sm:p-5"
+        className="relative flex min-h-[320px] items-center justify-center overflow-auto rounded-2xl border-[3px] border-[#1D1A4A] p-3 shadow-[7px_8px_0_#FF5FA8] sm:min-h-[420px] sm:p-5"
         style={{
           backgroundColor: "#1D1A4A",
           backgroundImage:
@@ -327,8 +327,8 @@ export function InteractiveWatermarkStage({
             style={{
               width: `min(${Math.min(100, zoomPercent)}%, calc(${
                 media.kind === "video"
-                  ? "clamp(250px, 46vh, 380px)"
-                  : "clamp(260px, 52vh, 440px)"
+                  ? "clamp(320px, 60vh, 520px)"
+                  : "clamp(320px, 62vh, 540px)"
               } * ${(
                 (media.height > 0 ? media.width / media.height : 16 / 9) *
                 Math.min(1, zoomPercent / 100)

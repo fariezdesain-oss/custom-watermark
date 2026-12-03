@@ -18,6 +18,18 @@ import {
 export const watermarkModeSchema = z.enum(["single", "tiling"]);
 export type WatermarkMode = z.infer<typeof watermarkModeSchema>;
 
+export const watermarkProtectionLevelSchema = z.enum([
+  "standard",
+  "anti-ai",
+  "max",
+]);
+export type WatermarkProtectionLevel = z.infer<
+  typeof watermarkProtectionLevelSchema
+>;
+
+export const videoMotionModeSchema = z.enum(["static", "floating", "zone-hop"]);
+export type VideoMotionMode = z.infer<typeof videoMotionModeSchema>;
+
 export const watermarkPositionPresetSchema = z.enum([
   "top-left",
   "top-center",
@@ -53,6 +65,10 @@ export const watermarkConfigSchema = z.object({
     .default(24),
   imageFormat: exportImageFormatSchema.default("png"),
   jpegQuality: z.number().min(0.1).max(1).default(0.92),
+  protectionLevel: watermarkProtectionLevelSchema.default("standard"),
+  videoMotionMode: videoMotionModeSchema.default("static"),
+  forensicEnabled: z.boolean().default(false),
+  forensicOwnerTag: z.string().max(16).default(""),
 });
 
 export type WatermarkConfig = z.infer<typeof watermarkConfigSchema>;

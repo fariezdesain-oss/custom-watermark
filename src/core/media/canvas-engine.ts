@@ -6,6 +6,10 @@ import {
   type WatermarkConfig,
 } from "@/core/domain/watermark-config";
 import {
+  drawAntiAiWatermarkPlacements,
+} from "@/core/watermark/anti-ai-engine";
+import { embedForensicWatermark } from "@/core/watermark/forensic-dct";
+import {
   computePlacements,
   type Dimensions,
   type WatermarkPlacement,
@@ -33,6 +37,24 @@ export interface Canvas2DContextLike {
     dh: number,
   ) => void;
   globalAlpha: number;
+  globalCompositeOperation?: GlobalCompositeOperation | string;
+  strokeStyle?: string;
+  lineWidth?: number;
+  beginPath?: () => void;
+  moveTo?: (x: number, y: number) => void;
+  lineTo?: (x: number, y: number) => void;
+  stroke?: () => void;
+  getImageData?: (
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+  ) => { data: Uint8ClampedArray; width: number; height: number };
+  putImageData?: (
+    imagedata: ImageData,
+    dx: number,
+    dy: number,
+  ) => void;
 }
 
 export interface CanvasBlobSurfaceLike {
@@ -229,12 +251,120 @@ export async function renderWatermarkOverlayPng(
       { width: wmBitmap.width, height: wmBitmap.height },
       config,
     );
-    drawWatermarkPlacements(ctx, wmBitmap, placements);
+    drawAntiAiWatermarkPlacements(ctx, wmBitmap, placements, config, {
+      width: safeW,
+      height: safeH,
+    });
 
     return await canvasSurfaceToBlob(overlayCanvas, "image/png");
   } finally {
     wmBitmap?.close?.();
     cleanupCanvasSurface(overlayCanvas);
+  }
+}
+
+/**
+ * Renders a video watermark PNG overlay tailored to the active videoMotionMode:
+ * - static: full-frame overlay matching preview 1:1
+ * - floating / zone-hop (single): tight rotated sprite PNG animated by FFmpeg
+ * - floating / zone-hop (tiling): oversized 1.35x tiling canvas for edge-safe panning
+ */
+export async function renderWatermarkVideoOverlayPng(
+  targetDim: Dimensions,
+  watermarkFile: Blob,
+  config: WatermarkConfig,
+  deps: CanvasEngineDeps = DEFAULT_DEPS,
+): Promise<Blob> {
+  if (config.videoMotionMode === "static") {
+    return renderWatermarkOverlayPng(targetDim, watermarkFile, config, deps);
+  }
+
+  const wmCheck = validateWatermarkImageFile(watermarkFile);
+  if (!wmCheck.valid) {
+    throw new Error(wmCheck.error);
+  }
+
+  let wmBitmap: CanvasBitmapLike | null = null;
+  let spriteCanvas: CanvasSurfaceLike | null = null;
+  const safeW = Math.max(1, Math.round(targetDim.width));
+  const safeH = Math.max(1, Math.round(targetDim.height));
+
+  try {
+    wmBitmap = await deps.decodeImage(watermarkFile);
+    if (wmBitmap.width <= 0 || wmBitmap.height <= 0) {
+      throw new Error("Dimensi file watermark tidak valid.");
+    }
+
+    if (config.mode === "tiling") {
+      const overW = Math.max(safeW + 32, Math.round(safeW * 1.35));
+      const overH = Math.max(safeH + 32, Math.round(safeH * 1.35));
+      spriteCanvas = deps.createCanvas(overW, overH);
+      const ctx = spriteCanvas.getContext("2d");
+      if (!ctx) {
+        throw new Error("Konteks 2D overlay video tidak tersedia.");
+      }
+      ctx.clearRect(0, 0, overW, overH);
+      const placements = computePlacements(
+        { width: overW, height: overH },
+        { width: wmBitmap.width, height: wmBitmap.height },
+        config,
+      );
+      drawAntiAiWatermarkPlacements(ctx, wmBitmap, placements, config, {
+        width: overW,
+        height: overH,
+      });
+      return await canvasSurfaceToBlob(spriteCanvas, "image/png");
+    }
+
+    const placements = computePlacements(
+      { width: safeW, height: safeH },
+      { width: wmBitmap.width, height: wmBitmap.height },
+      config,
+    );
+    const primary = placements[0];
+    if (!primary) {
+      return renderWatermarkOverlayPng(targetDim, watermarkFile, config, deps);
+    }
+
+    const absCos = Math.abs(Math.cos(primary.rotationRad));
+    const absSin = Math.abs(Math.sin(primary.rotationRad));
+    const spriteW = Math.max(
+      8,
+      Math.ceil(primary.width * absCos + primary.height * absSin) + 12,
+    );
+    const spriteH = Math.max(
+      8,
+      Math.ceil(primary.width * absSin + primary.height * absCos) + 12,
+    );
+
+    spriteCanvas = deps.createCanvas(spriteW, spriteH);
+    const ctx = spriteCanvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Konteks 2D sprite overlay tidak tersedia.");
+    }
+    ctx.clearRect(0, 0, spriteW, spriteH);
+
+    drawAntiAiWatermarkPlacements(
+      ctx,
+      wmBitmap,
+      [
+        {
+          ...primary,
+          centerX: spriteW / 2,
+          centerY: spriteH / 2,
+        },
+      ],
+      config,
+      { width: safeW, height: safeH },
+      { skipMicroGrid: true },
+    );
+
+    return await canvasSurfaceToBlob(spriteCanvas, "image/png");
+  } finally {
+    wmBitmap?.close?.();
+    if (spriteCanvas) {
+      cleanupCanvasSurface(spriteCanvas);
+    }
   }
 }
 
@@ -296,7 +426,32 @@ export async function renderWatermarkedImage(
       { width: watermarkBitmap.width, height: watermarkBitmap.height },
       config,
     );
-    drawWatermarkPlacements(ctx, watermarkBitmap, placements);
+    drawAntiAiWatermarkPlacements(ctx, watermarkBitmap, placements, config, {
+      width,
+      height,
+    });
+
+    const shouldEmbedForensic =
+      config.forensicEnabled || config.protectionLevel !== "standard";
+    if (
+      shouldEmbedForensic &&
+      typeof ctx.getImageData === "function" &&
+      typeof ctx.putImageData === "function"
+    ) {
+      const imageData = ctx.getImageData(0, 0, width, height);
+      const embedded = embedForensicWatermark(
+        imageData.data,
+        width,
+        height,
+        {
+          ownerTag: config.forensicOwnerTag || "WATERMARK-STUDIO",
+          protectionLevel: config.protectionLevel,
+        },
+      );
+      if (embedded) {
+        ctx.putImageData(imageData as ImageData, 0, 0);
+      }
+    }
 
     sourceBitmap.close?.();
     sourceBitmap = null;
@@ -305,7 +460,11 @@ export async function renderWatermarkedImage(
 
     const mimeType = formatToMimeType(config.imageFormat);
     const quality =
-      config.imageFormat === "png" ? undefined : config.jpegQuality;
+      config.imageFormat === "png"
+        ? undefined
+        : shouldEmbedForensic
+          ? Math.max(0.92, config.jpegQuality)
+          : config.jpegQuality;
     const outputBlob = await canvasSurfaceToBlob(canvas, mimeType, quality);
     const thumbnailBlob = await generateThumbnailFromSurface(canvas, 400, deps);
 

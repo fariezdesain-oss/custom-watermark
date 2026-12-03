@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Loader2,
+  ShieldCheck,
   Upload,
 } from "lucide-react";
 import {
@@ -43,6 +44,7 @@ import {
 } from "@/lib/results-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
+import { ForensicVerifyModal } from "./ForensicVerifyModal";
 import {
   InteractiveWatermarkStage,
   type StageMediaSource,
@@ -56,6 +58,7 @@ export interface VideoEditorWorkspaceProps {
   initialPresetId?: string | null;
   quotaSummaryLabel?: string;
   autoSaveResults?: boolean;
+  defaultOwnerTag?: string;
 }
 
 function formatDuration(seconds: number): string {
@@ -101,6 +104,7 @@ export function VideoEditorWorkspace({
   initialPresetId = null,
   quotaSummaryLabel = "Kuota: 0 / 250 MB",
   autoSaveResults = false,
+  defaultOwnerTag = "",
 }: VideoEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
   const videoInputRef = useRef<HTMLInputElement | null>(null);
@@ -133,7 +137,11 @@ export function VideoEditorWorkspace({
     configSnapshot: WatermarkConfig;
   } | null>(null);
 
-  const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
+  const [config, setConfig] = useState<WatermarkConfig>(() => ({
+    ...initialConfig,
+    forensicOwnerTag: initialConfig.forensicOwnerTag || defaultOwnerTag,
+  }));
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const [zoomPercent, setZoomPercent] = useState(100);
   const [stickyFollow, setStickyFollow] = useState(true);
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -546,12 +554,22 @@ export function VideoEditorWorkspace({
             </p>
           </div>
 
-          <Link
-            href="/editor"
-            className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
-          >
-            Kembali ke Editor Gambar
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVerifyModalOpen(true)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>Cek Forensik</span>
+            </button>
+            <Link
+              href="/editor"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+            >
+              Kembali ke Editor Gambar
+            </Link>
+          </div>
         </div>
 
         <div
@@ -733,14 +751,14 @@ export function VideoEditorWorkspace({
             immediate
             hoverStyle="none"
             ariaLabel="Panel kontrol watermark video"
-            className="grid min-w-0 gap-5 p-5"
+            className="grid min-w-0 gap-5 p-4 sm:p-5"
           >
             <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                 <h2 className="text-sm font-extrabold">
                   1. Video &amp; Watermark Custom
                 </h2>
-                <span className="cel-mono text-xs text-[var(--vk-color-muted)]">
+                <span className="cel-mono shrink-0 whitespace-nowrap text-[11px] text-[var(--vk-color-muted)] sm:text-xs">
                   MP4 / WebM / MOV
                 </span>
               </div>
@@ -754,14 +772,14 @@ export function VideoEditorWorkspace({
                 onChange={onVideoInputChange}
               />
 
-              <div className="grid grid-cols-2 items-start gap-2">
+              <div className="grid grid-cols-1 items-stretch gap-2 min-[360px]:grid-cols-2">
                 <button
                   type="button"
                   disabled={isRendering || savingToAccount}
                   onClick={() => videoInputRef.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50 sm:px-3"
                 >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Pilih Video</span>
                 </button>
                 <WatermarkSourceControls
@@ -796,12 +814,14 @@ export function VideoEditorWorkspace({
               config={config}
               onConfigInput={handleConfigChange}
               onConfigCommit={handleConfigChange}
+              showVideoMotion
+              defaultOwnerTag={defaultOwnerTag}
               disabled={isRendering || savingToAccount}
             />
 
             <div className="grid gap-3">
               <h3 className="text-sm font-extrabold">
-                4. Export Video MP4
+                5. Export Video MP4
               </h3>
               <p className="text-xs text-[var(--vk-color-muted)]">
                 Batas simpan ke akun maksimal 100 MB per file hasil di bucket
@@ -824,6 +844,11 @@ export function VideoEditorWorkspace({
           </CelMotionCard>
         </div>
       </main>
+
+      <ForensicVerifyModal
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+      />
     </div>
   );
 }

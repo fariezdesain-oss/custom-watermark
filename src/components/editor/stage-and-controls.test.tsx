@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -236,5 +236,129 @@ describe("InteractiveWatermarkStage & WatermarkControlsPanel (T-010)", () => {
       "lg:[--stage-preview-h:clamp(420px,calc(100dvh-212px),640px)]",
     );
     cleanup();
+  });
+
+  it("renders Anti-AI protection controls, video motion selector, and forensic owner ID input", () => {
+    const onCommit = vi.fn();
+    render(
+      <WatermarkControlsPanel
+        config={{
+          ...DEFAULT_WATERMARK_CONFIG,
+          protectionLevel: "anti-ai",
+          videoMotionMode: "floating",
+          forensicEnabled: true,
+          forensicOwnerTag: "STUDIO-01",
+        }}
+        showVideoMotion
+        defaultOwnerTag="DEFAULT-TAG"
+        onConfigInput={vi.fn()}
+        onConfigCommit={onCommit}
+      />,
+    );
+
+    expect(screen.getByText("4. Proteksi Anti-AI & Forensik")).toBeTruthy();
+    const maxBtn = screen.getByRole("button", { name: "Proteksi Maksimal" });
+    expect(maxBtn).toBeTruthy();
+    fireEvent.click(maxBtn);
+    expect(onCommit).toHaveBeenCalledWith(
+      expect.objectContaining({ protectionLevel: "max", forensicEnabled: true }),
+    );
+
+    const zoneHopBtn = screen.getByRole("button", { name: "Pindah Zona" });
+    fireEvent.click(zoneHopBtn);
+    expect(onCommit).toHaveBeenCalledWith(
+      expect.objectContaining({ videoMotionMode: "zone-hop" }),
+    );
+
+    expect(screen.getByLabelText(/ID Pemilik Forensik/i)).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain("\u2014");
+    cleanup();
+  });
+
+  it("displays protection badges and micro-grid SVG overlay in Maksimal mode", () => {
+    const html = renderToStaticMarkup(
+      <InteractiveWatermarkStage
+        media={{
+          kind: "video",
+          url: "blob:vid",
+          width: 1280,
+          height: 720,
+          filename: "sample.mp4",
+        }}
+        watermark={{
+          url: "blob:wm",
+          width: 240,
+          height: 120,
+          name: "Logo",
+        }}
+        config={{
+          ...DEFAULT_WATERMARK_CONFIG,
+          protectionLevel: "max",
+          videoMotionMode: "zone-hop",
+        }}
+        zoomPercent={100}
+        onZoomChange={vi.fn()}
+        onConfigInput={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain("Maksimal");
+    expect(html).toContain("Pindah Zona");
+    expect(html).toContain('data-anti-ai-grid="true"');
+    expect(html).toContain("hard-light");
+  });
+
+  it("keeps empty-state title readable above full-width CTA button during mobile sticky compact", () => {
+    const origIO = globalThis.IntersectionObserver;
+    const origMatchMedia = window.matchMedia;
+    let triggerEntry: ((entry: { isIntersecting: boolean; boundingClientRect: { top: number } }) => void) | null = null;
+
+    globalThis.IntersectionObserver = class {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean; boundingClientRect: { top: number } }>) => void) {
+        triggerEntry = (entry) => cb([entry]);
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+
+    window.matchMedia = vi.fn().mockImplementation(() => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    try {
+      render(
+        <InteractiveWatermarkStage
+          media={null}
+          watermark={null}
+          config={DEFAULT_WATERMARK_CONFIG}
+          zoomPercent={100}
+          onZoomChange={vi.fn()}
+          onConfigInput={vi.fn()}
+          emptyTitle="Belum ada video dipilih"
+          onPickMediaClick={vi.fn()}
+        />,
+      );
+
+      act(() => {
+        triggerEntry?.({ isIntersecting: false, boundingClientRect: { top: 20 } });
+      });
+
+      const emptyHeading = screen.getByRole("heading", {
+        name: "Belum ada video dipilih",
+      });
+      const ctaButton = screen.getByRole("button", {
+        name: "Pilih Media dari Perangkat",
+      });
+      expect(ctaButton.className).toContain("max-lg:w-full");
+      expect(ctaButton.className).toContain("justify-center");
+      expect(emptyHeading.parentElement?.className).toContain("min-w-0");
+      expect(emptyHeading.parentElement?.className).toContain("flex-1");
+    } finally {
+      globalThis.IntersectionObserver = origIO;
+      window.matchMedia = origMatchMedia;
+      cleanup();
+    }
   });
 });

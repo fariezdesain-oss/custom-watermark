@@ -201,8 +201,20 @@ export async function loadAccountSettingsSnapshot(
   };
 }
 
+function deriveDefaultOwnerTag(
+  sessionUser: AuthenticatedSession["user"],
+): string {
+  const emailPrefix = sessionUser.email.split("@")[0] ?? "";
+  const raw = sessionUser.displayName || emailPrefix || sessionUser.id || "";
+  const normalized = raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "")
+    .slice(0, 8);
+  return normalized || "STUDIO";
+}
+
 /**
- * Resolves initial editor config, preset id, auto-save flag, and quota label from URL params and account defaults.
+ * Resolves initial editor config, preset id, auto-save flag, owner tag, and quota label from URL params and account defaults.
  */
 export async function resolveEditorBootstrap(
   sessionUser: AuthenticatedSession["user"],
@@ -213,10 +225,12 @@ export async function resolveEditorBootstrap(
   initialPresetId: string | null;
   autoSaveResults: boolean;
   quotaSummaryLabel?: string;
+  defaultOwnerTag: string;
 }> {
   const queryConfig = parseWatermarkConfigParam(searchParams.config);
   const queryPresetId =
     typeof searchParams.preset === "string" ? searchParams.preset : null;
+  const defaultOwnerTag = deriveDefaultOwnerTag(sessionUser);
 
   let initialConfig: WatermarkConfig | undefined = queryConfig;
   let initialPresetId: string | null = queryPresetId;
@@ -244,6 +258,7 @@ export async function resolveEditorBootstrap(
     initialPresetId,
     autoSaveResults,
     quotaSummaryLabel,
+    defaultOwnerTag,
   };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { SakugaSlider } from "@/components/sakuga/SakugaSlider";
+import { SakugaToggle } from "@/components/sakuga/SakugaToggle";
 import {
   WATERMARK_MARGIN_MAX,
   WATERMARK_MARGIN_MIN,
@@ -14,9 +15,12 @@ import {
   WATERMARK_TILE_SPACING_MIN,
 } from "@/core/constants";
 import type {
+  VideoMotionMode,
   WatermarkConfig,
   WatermarkPositionPreset,
+  WatermarkProtectionLevel,
 } from "@/core/domain/watermark-config";
+import { normalizeForensicOwnerTag } from "@/core/watermark/forensic-dct";
 
 const POSITION_SHORTCUTS: ReadonlyArray<{
   key: Exclude<WatermarkPositionPreset, "custom">;
@@ -35,11 +39,41 @@ const POSITION_SHORTCUTS: ReadonlyArray<{
 
 const QUICK_ROTATIONS = [0, -45, 45] as const;
 
+const PROTECTION_OPTIONS: ReadonlyArray<{
+  key: WatermarkProtectionLevel;
+  label: string;
+}> = [
+  { key: "standard", label: "Standar" },
+  { key: "anti-ai", label: "Anti-AI Seimbang" },
+  { key: "max", label: "Proteksi Maksimal" },
+];
+
+const VIDEO_MOTION_OPTIONS: ReadonlyArray<{
+  key: VideoMotionMode;
+  label: string;
+}> = [
+  { key: "static", label: "Statis" },
+  { key: "floating", label: "Bergerak Halus" },
+  { key: "zone-hop", label: "Pindah Zona" },
+];
+
+function describeProtectionLevel(level: WatermarkProtectionLevel): string {
+  if (level === "max") {
+    return "Menambahkan variasi mikro posisi/rotasi/opasitas, komposit ganda + gema kontras, jaring mikro diagonal, serta sidik jari DCT untuk menyulitkan inpainting AI. Catatan: re-generasi penuh AI atau pemotongan ekstrem dapat merusak kualitas media sumber.";
+  }
+  if (level === "anti-ai") {
+    return "Mengacak mikro posisi, rotasi, dan opasitas antar blok disertai komposit ganda (overlay + normal) dan sidik jari DCT untuk menahan penghapusan otomatis.";
+  }
+  return "Overlay bersih satu lapis sesuai posisi presisi kanvas tanpa jaring pengganggu mikro.";
+}
+
 export interface WatermarkControlsPanelProps {
   config: WatermarkConfig;
   onConfigInput: (next: WatermarkConfig) => void;
   onConfigCommit?: (next: WatermarkConfig) => void;
   disabled?: boolean;
+  showVideoMotion?: boolean;
+  defaultOwnerTag?: string;
 }
 
 /**
@@ -51,6 +85,8 @@ export function WatermarkControlsPanel({
   onConfigInput,
   onConfigCommit,
   disabled = false,
+  showVideoMotion = false,
+  defaultOwnerTag = "",
 }: WatermarkControlsPanelProps) {
   const applyInstant = (patch: Partial<WatermarkConfig>) => {
     const next: WatermarkConfig = { ...config, ...patch };
@@ -66,11 +102,11 @@ export function WatermarkControlsPanel({
   return (
     <div className="grid gap-5">
       <div className="grid gap-2.5 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h3 className="text-sm font-extrabold">
             2. Mode Penempatan
           </h3>
-          <span className="text-xs text-[var(--vk-color-muted)]">
+          <span className="shrink-0 whitespace-nowrap text-[11px] text-[var(--vk-color-muted)] sm:text-xs">
             Single vs Tiling
           </span>
         </div>
@@ -142,11 +178,11 @@ export function WatermarkControlsPanel({
       </div>
 
       <div className="grid gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h3 className="text-sm font-extrabold">
             3. Ukuran, Opacity &amp; Gaya
           </h3>
-          <span className="text-xs text-[var(--vk-color-muted)]">
+          <span className="shrink-0 whitespace-nowrap text-[11px] text-[var(--vk-color-muted)] sm:text-xs">
             Sakuga Slider
           </span>
         </div>
@@ -239,6 +275,135 @@ export function WatermarkControlsPanel({
             }
           />
         ) : null}
+      </div>
+
+      <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <h3 className="text-sm font-extrabold">
+            4. Proteksi Anti-AI &amp; Forensik
+          </h3>
+          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[var(--vk-color-muted)] sm:text-xs">
+            Defense-in-Depth
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {PROTECTION_OPTIONS.map((opt) => {
+            const active = config.protectionLevel === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                disabled={disabled}
+                aria-pressed={active}
+                onClick={() => {
+                  const isHardened = opt.key !== "standard";
+                  applyAndCommit({
+                    protectionLevel: opt.key,
+                    forensicEnabled: isHardened ? true : config.forensicEnabled,
+                    forensicOwnerTag:
+                      isHardened && !config.forensicOwnerTag && defaultOwnerTag
+                        ? normalizeForensicOwnerTag(defaultOwnerTag)
+                        : config.forensicOwnerTag,
+                  });
+                }}
+                className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-[11px] font-extrabold leading-tight transition-transform ${
+                  active
+                    ? "bg-[#1D1A4A] text-white"
+                    : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] leading-relaxed text-[var(--vk-color-muted)]">
+          {describeProtectionLevel(config.protectionLevel)}
+        </p>
+
+        {showVideoMotion ? (
+          <div className="grid gap-1.5">
+            <span className="text-xs font-bold text-[var(--vk-color-text)]">
+              Mode Gerak Video (Anti Temporal Removal)
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {VIDEO_MOTION_OPTIONS.map((opt) => {
+                const active = config.videoMotionMode === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={active}
+                    onClick={() =>
+                      applyAndCommit({ videoMotionMode: opt.key })
+                    }
+                    className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-[11px] font-extrabold leading-tight ${
+                      active
+                        ? "bg-[#1D1A4A] text-white"
+                        : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[var(--vk-color-muted)]">
+              Watermark bergerak atau berpindah zona selama pemutaran agar sulit
+              dihapus lewat perbandingan frame diam oleh skrip AI.
+            </p>
+          </div>
+        ) : null}
+
+        <div className="grid gap-2 rounded-xl border-2 border-[var(--vk-color-border)]/25 bg-[var(--vk-color-surface-alt)] p-3">
+          <SakugaToggle
+            compact
+            name="forensicEnabled"
+            checked={config.forensicEnabled}
+            disabled={disabled}
+            label="Sidik Jari Forensik DCT"
+            onChange={(checked) =>
+              applyAndCommit({
+                forensicEnabled: checked,
+                forensicOwnerTag:
+                  checked && !config.forensicOwnerTag && defaultOwnerTag
+                    ? normalizeForensicOwnerTag(defaultOwnerTag)
+                    : config.forensicOwnerTag,
+              })
+            }
+          />
+          {config.forensicEnabled || config.protectionLevel !== "standard" ? (
+            <label className="grid gap-1 text-xs font-bold text-[var(--vk-color-text)]">
+              <span>ID Pemilik Forensik (maks 8 karakter A-Z, 0-9, -, _)</span>
+              <input
+                type="text"
+                maxLength={8}
+                disabled={disabled}
+                value={config.forensicOwnerTag}
+                placeholder={defaultOwnerTag || "STUDIO"}
+                onChange={(e) =>
+                  applyInstant({
+                    forensicOwnerTag: e.target.value.slice(0, 8),
+                  })
+                }
+                onBlur={(e) => {
+                  const normalized = normalizeForensicOwnerTag(
+                    e.target.value || defaultOwnerTag || "",
+                  );
+                  if (normalized !== config.forensicOwnerTag) {
+                    applyAndCommit({ forensicOwnerTag: normalized });
+                  } else {
+                    onConfigCommit?.(config);
+                  }
+                }}
+                className="cel-mono min-h-11 rounded-lg border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)]"
+              />
+            </label>
+          ) : null}
+        </div>
       </div>
     </div>
   );

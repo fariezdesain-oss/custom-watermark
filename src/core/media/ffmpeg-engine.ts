@@ -1,6 +1,11 @@
 import { ALLOWED_VIDEO_MIME_TYPES } from "@/core/constants";
-import type { WatermarkConfig } from "@/core/domain/watermark-config";
-import { renderWatermarkOverlayPng } from "@/core/media/canvas-engine";
+import type {
+  VideoMotionMode,
+  WatermarkConfig,
+  WatermarkMode,
+  WatermarkProtectionLevel,
+} from "@/core/domain/watermark-config";
+import { renderWatermarkVideoOverlayPng } from "@/core/media/canvas-engine";
 
 export const FFMPEG_WRAPPER_PATH = "/vendor/ffmpeg/ffmpeg.js";
 export const FFMPEG_CORE_PATH = "/vendor/ffmpeg/ffmpeg-core.js";
@@ -40,7 +45,7 @@ export interface FfmpegRuntimeDeps {
     mimeType: string,
     signal?: AbortSignal,
   ) => Promise<string>;
-  renderOverlayPng: typeof renderWatermarkOverlayPng;
+  renderOverlayPng: typeof renderWatermarkVideoOverlayPng;
 }
 
 export interface RenderVideoParams {
@@ -138,17 +143,71 @@ export function normalizeVideoExtension(
   return "mp4";
 }
 
+export interface VideoWatermarkBuildOptions {
+  motionMode?: VideoMotionMode;
+  mode?: WatermarkMode;
+  protectionLevel?: WatermarkProtectionLevel;
+  forensicEnabled?: boolean;
+  ownerTag?: string;
+}
+
+function sanitizeMetadataTag(raw?: string): string {
+  const cleaned = (raw ?? "WATERMARK-STUDIO")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_@.-]/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, 32);
+  return cleaned || "WATERMARK-STUDIO";
+}
+
+function buildOverlayFilterGraph(
+  motionMode: VideoMotionMode,
+  mode: WatermarkMode,
+): string {
+  if (motionMode === "floating") {
+    if (mode === "tiling") {
+      return "[0:v][1:v]overlay=x='(W-w)/2+((w-W)*0.42)*sin(0.85*if(isnan(t),0,t))':y='(H-h)/2+((h-H)*0.42)*cos(0.62*if(isnan(t),0,t))':format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]";
+    }
+    return "[0:v][1:v]overlay=x='max(0,W-w)/2+(max(0,W-w)*0.36)*sin(0.85*if(isnan(t),0,t))':y='max(0,H-h)/2+(max(0,H-h)*0.32)*cos(0.62*if(isnan(t),0,t))':format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]";
+  }
+
+  if (motionMode === "zone-hop") {
+    const safeT = "if(isnan(t),0,t)";
+    if (mode === "tiling") {
+      const m = `mod(${safeT},10)`;
+      const xExpr = `if(lt(${m},2.5),(W-w)*0.12,if(lt(${m},5),(W-w)*0.88,if(lt(${m},7.5),(W-w)*0.22,(W-w)*0.78)))`;
+      const yExpr = `if(lt(${m},2.5),(H-h)*0.15,if(lt(${m},5),(H-h)*0.82,if(lt(${m},7.5),(H-h)*0.75,(H-h)*0.20)))`;
+      return `[0:v][1:v]overlay=x='${xExpr}':y='${yExpr}':format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]`;
+    }
+    const m = `mod(${safeT},15)`;
+    const xExpr = `max(0,W-w)*if(lt(${m},3),0.08,if(lt(${m},6),0.92,if(lt(${m},9),0.92,if(lt(${m},12),0.08,0.5))))`;
+    const yExpr = `max(0,H-h)*if(lt(${m},3),0.08,if(lt(${m},6),0.92,if(lt(${m},9),0.1,if(lt(${m},12),0.9,0.5))))`;
+    return `[0:v][1:v]overlay=x='${xExpr}':y='${yExpr}':format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]`;
+  }
+
+  return "[1:v][0:v]scale2ref[wm][base];[base][wm]overlay=0:0:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]";
+}
+
 /**
  * Builds deterministic FFmpeg arguments compositing overlay.png over the full video duration.
  */
-export function buildVideoWatermarkArgs(inputFilename: string): string[] {
-  return [
+export function buildVideoWatermarkArgs(
+  inputFilename: string,
+  options: VideoWatermarkBuildOptions = {},
+): string[] {
+  const motionMode = options.motionMode ?? "static";
+  const mode = options.mode ?? "single";
+  const protectionLevel = options.protectionLevel ?? "standard";
+  const filterGraph = buildOverlayFilterGraph(motionMode, mode);
+
+  const args = [
     "-i",
     inputFilename,
     "-i",
     "overlay.png",
     "-filter_complex",
-    "[1:v][0:v]scale2ref[wm][base];[base][wm]overlay=0:0:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]",
+    filterGraph,
     "-map",
     "[vout]",
     "-map",
@@ -163,10 +222,17 @@ export function buildVideoWatermarkArgs(inputFilename: string): string[] {
     "aac",
     "-b:a",
     "128k",
-    "-movflags",
-    "+faststart",
-    "output.mp4",
   ];
+
+  if (options.forensicEnabled || protectionLevel !== "standard") {
+    args.push(
+      "-metadata",
+      `comment=WatermarkStudio|v1|${sanitizeMetadataTag(options.ownerTag)}|${protectionLevel}|${motionMode}`,
+    );
+  }
+
+  args.push("-movflags", "+faststart", "output.mp4");
+  return args;
 }
 
 async function fetchWithCacheStorage(
@@ -268,7 +334,7 @@ async function defaultCreateInstance(): Promise<FfmpegInstanceLike> {
 const DEFAULT_RUNTIME_DEPS: FfmpegRuntimeDeps = {
   createInstance: defaultCreateInstance,
   resolveAssetUrl: fetchWithCacheStorage,
-  renderOverlayPng: renderWatermarkOverlayPng,
+  renderOverlayPng: renderWatermarkVideoOverlayPng,
 };
 
 /**
@@ -441,7 +507,15 @@ export class FfmpegVideoEngine {
       await ffmpeg.writeFile(inputName, videoBytes);
       await ffmpeg.writeFile("overlay.png", overlayBytes);
 
-      const exitCode = await ffmpeg.exec(buildVideoWatermarkArgs(inputName));
+      const exitCode = await ffmpeg.exec(
+        buildVideoWatermarkArgs(inputName, {
+          motionMode: params.config.videoMotionMode,
+          mode: params.config.mode,
+          protectionLevel: params.config.protectionLevel,
+          forensicEnabled: params.config.forensicEnabled,
+          ownerTag: params.config.forensicOwnerTag,
+        }),
+      );
       if (this.cancelled || runEpoch !== this.runEpoch) {
         throw new Error("Proses render video dibatalkan.");
       }

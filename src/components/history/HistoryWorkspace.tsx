@@ -9,10 +9,12 @@ import {
   Image as ImageIcon,
   Loader2,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ForensicVerifyModal } from "@/components/editor/ForensicVerifyModal";
 import { CelModal } from "@/components/layout/CelModal";
 import { StudioTopbar } from "@/components/layout/StudioTopbar";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
@@ -74,6 +76,7 @@ const HISTORY_PAGE_SIZE = 24;
  */
 export function HistoryWorkspace() {
   const { theme, toggleLightDark } = useStudioTheme();
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const [items, setItems] = useState<ClientResultItem[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -378,22 +381,33 @@ export function HistoryWorkspace() {
             })}
           </div>
 
-          <div className="relative w-full sm:max-w-xs">
-            <label htmlFor="history-search" className="sr-only">
-              Cari nama file riwayat
-            </label>
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vk-color-muted)]"
-              aria-hidden="true"
-            />
-            <input
-              id="history-search"
-              type="search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Cari nama file..."
-              className="cel-input pl-9"
-            />
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setVerifyModalOpen(true)}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>Cek Forensik</span>
+            </button>
+
+            <div className="relative w-full sm:w-64">
+              <label htmlFor="history-search" className="sr-only">
+                Cari nama file riwayat
+              </label>
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--vk-color-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                id="history-search"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Cari nama file..."
+                className="cel-input pl-9"
+              />
+            </div>
           </div>
         </div>
 
@@ -630,6 +644,11 @@ export function HistoryWorkspace() {
           </div>
         </div>
       </CelModal>
+
+      <ForensicVerifyModal
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+      />
     </div>
   );
 }

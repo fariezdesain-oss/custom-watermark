@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ImagePlus,
   Loader2,
+  ShieldCheck,
   Upload,
 } from "lucide-react";
 import {
@@ -35,6 +36,7 @@ import type { ClientQuotaUsage } from "@/lib/preset-client";
 import { saveResultToAccountClient } from "@/lib/results-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
+import { ForensicVerifyModal } from "./ForensicVerifyModal";
 import {
   InteractiveWatermarkStage,
   type StageMediaSource,
@@ -48,6 +50,7 @@ export interface ImageEditorWorkspaceProps {
   initialPresetId?: string | null;
   quotaSummaryLabel?: string;
   autoSaveResults?: boolean;
+  defaultOwnerTag?: string;
 }
 
 function formatBytesMb(bytes: number): string {
@@ -67,6 +70,7 @@ export function ImageEditorWorkspace({
   initialPresetId = null,
   quotaSummaryLabel = "Kuota: 0 / 250 MB",
   autoSaveResults = false,
+  defaultOwnerTag = "",
 }: ImageEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
@@ -74,11 +78,15 @@ export function ImageEditorWorkspace({
   const saveBtnRef = useRef<SakugaButtonHandle | null>(null);
   const [savingToAccount, setSavingToAccount] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const exportLockRef = useRef(false);
   const mountedRef = useRef(true);
   const mediaEpochRef = useRef(0);
 
-  const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
+  const [config, setConfig] = useState<WatermarkConfig>(() => ({
+    ...initialConfig,
+    forensicOwnerTag: initialConfig.forensicOwnerTag || defaultOwnerTag,
+  }));
   const [zoomPercent, setZoomPercent] = useState(100);
   const [stickyFollow, setStickyFollow] = useState(true);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
@@ -347,6 +355,14 @@ export function ImageEditorWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVerifyModalOpen(true)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>Cek Forensik</span>
+            </button>
             <Link
               href="/editor/video"
               className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
@@ -458,14 +474,14 @@ export function ImageEditorWorkspace({
             immediate
             hoverStyle="none"
             ariaLabel="Panel kontrol watermark"
-            className="grid min-w-0 gap-5 p-5"
+            className="grid min-w-0 gap-5 p-4 sm:p-5"
           >
             <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                 <h2 className="text-sm font-extrabold">
                   1. Media &amp; Watermark Custom
                 </h2>
-                <span className="cel-mono text-xs text-[var(--vk-color-muted)]">
+                <span className="cel-mono shrink-0 whitespace-nowrap text-[11px] text-[var(--vk-color-muted)] sm:text-xs">
                   PNG / JPG / WebP
                 </span>
               </div>
@@ -479,14 +495,14 @@ export function ImageEditorWorkspace({
                 onChange={handleSourceFileChange}
               />
 
-              <div className="grid grid-cols-2 items-start gap-2">
+              <div className="grid grid-cols-1 items-stretch gap-2 min-[360px]:grid-cols-2">
                 <button
                   type="button"
                   disabled={isExporting || savingToAccount}
                   onClick={() => sourceInputRef.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50 sm:px-3"
                 >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Pilih Gambar</span>
                 </button>
                 <WatermarkSourceControls
@@ -521,12 +537,13 @@ export function ImageEditorWorkspace({
               config={config}
               onConfigInput={setConfig}
               onConfigCommit={setConfig}
+              defaultOwnerTag={defaultOwnerTag}
               disabled={isExporting || savingToAccount || statusState === "loading"}
             />
 
             <div className="grid gap-3">
               <h3 className="text-sm font-extrabold">
-                4. Export &amp; Simpan Hasil
+                5. Export &amp; Simpan Hasil
               </h3>
 
               <div className="grid gap-1.5">
@@ -591,6 +608,11 @@ export function ImageEditorWorkspace({
           </CelMotionCard>
         </div>
       </main>
+
+      <ForensicVerifyModal
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+      />
     </div>
   );
 }

@@ -22,6 +22,10 @@ import {
   type WatermarkConfig,
 } from "@/core/domain/watermark-config";
 import {
+  buildAntiAiSeed,
+  perturbPlacementsForAntiAi,
+} from "@/core/watermark/anti-ai-engine";
+import {
   computePlacements,
   computeResizeScalePercent,
   pointerDeltaToNormalizedPos,
@@ -150,7 +154,7 @@ export function InteractiveWatermarkStage({
 
   const isMobileCompactStuck = isStickyFollow && isMobileStuck;
 
-  const placements = useMemo(() => {
+  const basePlacements = useMemo(() => {
     if (!media || !watermark) return [];
     return computePlacements(
       { width: media.width, height: media.height },
@@ -158,6 +162,12 @@ export function InteractiveWatermarkStage({
       config,
     );
   }, [media, watermark, config]);
+
+  const placements = useMemo(() => {
+    if (!media || basePlacements.length === 0) return basePlacements;
+    const seed = buildAntiAiSeed(config, media.width, media.height);
+    return perturbPlacementsForAntiAi(basePlacements, config, seed);
+  }, [basePlacements, config, media]);
 
   const startMove = (
     event: ReactPointerEvent<HTMLDivElement>,
@@ -287,7 +297,7 @@ export function InteractiveWatermarkStage({
     else return;
 
     event.preventDefault();
-    const basePlacement = placements[0];
+    const basePlacement = basePlacements[0];
     const curXRatio =
       config.positionPreset === "custom"
         ? config.xRatio
@@ -352,6 +362,18 @@ export function InteractiveWatermarkStage({
             <span className="cel-badge shrink-0">
               Mode: {config.mode === "single" ? "Single" : "Tiling"}
             </span>
+            {config.protectionLevel !== "standard" ? (
+              <span className="cel-badge shrink-0">
+                {config.protectionLevel === "max" ? "Maksimal" : "Anti-AI"}
+              </span>
+            ) : null}
+            {media?.kind === "video" && config.videoMotionMode !== "static" ? (
+              <span className="cel-badge shrink-0">
+                {config.videoMotionMode === "floating"
+                  ? "Gerak Halus"
+                  : "Pindah Zona"}
+              </span>
+            ) : null}
             {media ? (
               <span
                 title={`${media.filename} · ${media.width} x ${media.height} px${media.sizeLabel ? ` · ${media.sizeLabel}` : ""}`}
@@ -463,40 +485,54 @@ export function InteractiveWatermarkStage({
           {!media ? (
             <div
               data-state="empty"
-              className={`m-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--stage-empty-bg)] p-6 text-center text-[var(--vk-color-text)] shadow-[5px_6px_0_var(--sk-soft)] ${
+              className={`m-auto flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--stage-empty-bg)] p-5 text-center text-[var(--vk-color-text)] shadow-[5px_6px_0_var(--sk-soft)] sm:p-6 ${
                 isMobileCompactStuck
-                  ? "max-lg:max-w-full max-lg:flex-row max-lg:justify-between max-lg:gap-3 max-lg:p-3 max-lg:text-left"
+                  ? "max-lg:max-w-full max-lg:items-stretch max-lg:gap-2.5 max-lg:p-3 max-lg:text-left"
                   : ""
               }`}
             >
-              <span
-                className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--stage-icon-border)] bg-[var(--stage-icon-bg)] text-[var(--stage-icon-fg)] ${
-                  isMobileCompactStuck ? "max-lg:h-10 max-lg:w-10" : ""
+              <div
+                className={`flex flex-col items-center gap-3 ${
+                  isMobileCompactStuck
+                    ? "max-lg:flex-row max-lg:items-center max-lg:gap-2.5"
+                    : ""
                 }`}
               >
-                <ImagePlus className="h-6 w-6" aria-hidden="true" />
-              </span>
-              <div className="grid gap-1">
-                <h2
-                  className="text-base font-extrabold text-[var(--vk-color-text)]"
-                  style={{ fontFamily: "var(--vk-font-display)" }}
-                >
-                  {emptyTitle}
-                </h2>
-                <p
-                  className={`text-sm text-[var(--vk-color-muted)] ${
-                    isMobileCompactStuck ? "max-lg:hidden" : ""
+                <span
+                  className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--stage-icon-border)] bg-[var(--stage-icon-bg)] text-[var(--stage-icon-fg)] ${
+                    isMobileCompactStuck ? "max-lg:h-10 max-lg:w-10" : ""
                   }`}
                 >
-                  {emptyDescription}
-                </p>
+                  <ImagePlus className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <div className="grid min-w-0 flex-1 gap-1">
+                  <h2
+                    className={`font-extrabold text-[var(--vk-color-text)] ${
+                      isMobileCompactStuck
+                        ? "max-lg:text-sm max-lg:leading-snug text-base"
+                        : "text-base"
+                    }`}
+                    style={{ fontFamily: "var(--vk-font-display)" }}
+                  >
+                    {emptyTitle}
+                  </h2>
+                  <p
+                    className={`text-sm text-[var(--vk-color-muted)] ${
+                      isMobileCompactStuck ? "max-lg:hidden" : ""
+                    }`}
+                  >
+                    {emptyDescription}
+                  </p>
+                </div>
               </div>
               {onPickMediaClick ? (
                 <button
                   type="button"
                   onClick={onPickMediaClick}
-                  className={`mt-1 inline-flex min-h-11 shrink-0 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-4 text-sm font-extrabold text-[var(--vk-color-primary-contrast)] shadow-[3px_3px_0_var(--vk-color-border)] transition-transform hover:-translate-y-0.5 ${
-                    isMobileCompactStuck ? "max-lg:mt-0 max-lg:px-3 max-lg:text-xs" : ""
+                  className={`mt-1 inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-4 text-sm font-extrabold text-[var(--vk-color-primary-contrast)] shadow-[3px_3px_0_var(--vk-color-border)] transition-transform hover:-translate-y-0.5 ${
+                    isMobileCompactStuck
+                      ? "max-lg:mt-0 max-lg:w-full max-lg:px-3 max-lg:text-xs"
+                      : ""
                   }`}
                 >
                   Pilih Media dari Perangkat
@@ -537,11 +573,45 @@ export function InteractiveWatermarkStage({
                 aria-hidden={config.mode === "tiling"}
                 className="pointer-events-none absolute inset-0 overflow-hidden"
               >
+                {config.protectionLevel === "max" ? (
+                  <svg
+                    aria-hidden="true"
+                    data-anti-ai-grid="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full opacity-20"
+                  >
+                    <defs>
+                      <pattern
+                        id="anti-ai-micro-grid"
+                        width="32"
+                        height="32"
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <path
+                          d="M 0 32 L 32 0 M -8 8 L 8 -8 M 24 40 L 40 24"
+                          stroke="#8F8DF7"
+                          strokeWidth="1"
+                        />
+                        <path
+                          d="M 0 0 L 32 32 M -8 24 L 8 40 M 24 -8 L 40 8"
+                          stroke="#1D1A4A"
+                          strokeWidth="0.8"
+                          strokeOpacity="0.65"
+                        />
+                      </pattern>
+                    </defs>
+                    <rect
+                      width="100%"
+                      height="100%"
+                      fill="url(#anti-ai-micro-grid)"
+                    />
+                  </svg>
+                ) : null}
                 {placements.map((p, idx) => {
                   const leftPct = (p.centerX / media.width) * 100;
                   const topPct = (p.centerY / media.height) * 100;
                   const widthPct = (p.width / media.width) * 100;
                   const heightPct = (p.height / media.height) * 100;
+                  const rotationDeg = (p.rotationRad * 180) / Math.PI;
                   const isInteractiveSingle = config.mode === "single" && idx === 0;
 
                   return (
@@ -583,7 +653,7 @@ export function InteractiveWatermarkStage({
                         top: `${topPct}%`,
                         width: `${widthPct}%`,
                         height: `${heightPct}%`,
-                        transform: `translate(-50%, -50%) rotate(${config.rotationDeg}deg)`,
+                        transform: `translate(-50%, -50%) rotate(${rotationDeg.toFixed(2)}deg)`,
                       }}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -594,7 +664,13 @@ export function InteractiveWatermarkStage({
                         height={watermark.height}
                         draggable={false}
                         className="h-full w-full object-contain pointer-events-none"
-                        style={{ opacity: p.alpha }}
+                        style={{
+                          opacity: p.alpha,
+                          mixBlendMode:
+                            config.protectionLevel !== "standard"
+                              ? "hard-light"
+                              : undefined,
+                        }}
                       />
 
                       {isInteractiveSingle ? (

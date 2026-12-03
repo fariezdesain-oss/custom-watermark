@@ -3,6 +3,7 @@ import { DEFAULT_WATERMARK_CONFIG } from "@/core/domain/watermark-config";
 import {
   defaultDecodeImage,
   renderWatermarkOverlayPng,
+  renderWatermarkVideoOverlayPng,
   renderWatermarkedImage,
   type Canvas2DContextLike,
   type CanvasEngineDeps,
@@ -227,5 +228,84 @@ describe("CanvasWatermarkEngine (T-009)", () => {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  it("produces tight sprite overlays for floating single videos and 1.35x oversized canvases for floating tiling", async () => {
+    const requestedSizes: Array<[number, number]> = [];
+    const { deps, createdCanvases } = createFakeCanvasDeps();
+    const trackedDeps: CanvasEngineDeps = {
+      ...deps,
+      createCanvas: (w, h) => {
+        requestedSizes.push([w, h]);
+        return deps.createCanvas(w, h);
+      },
+    };
+
+    await renderWatermarkVideoOverlayPng(
+      { width: 1280, height: 720 },
+      watermarkPng,
+      {
+        ...DEFAULT_WATERMARK_CONFIG,
+        mode: "single",
+        videoMotionMode: "floating",
+        protectionLevel: "anti-ai",
+      },
+      trackedDeps,
+    );
+    expect(requestedSizes[0]![0]).toBeLessThan(1280);
+    expect(requestedSizes[0]![1]).toBeLessThan(720);
+    expect(createdCanvases[0]?.cleaned).toBe(true);
+
+    await renderWatermarkVideoOverlayPng(
+      { width: 1280, height: 720 },
+      watermarkPng,
+      {
+        ...DEFAULT_WATERMARK_CONFIG,
+        mode: "tiling",
+        videoMotionMode: "zone-hop",
+      },
+      trackedDeps,
+    );
+    expect(requestedSizes[1]).toEqual([
+      Math.round(1280 * 1.35),
+      Math.round(720 * 1.35),
+    ]);
+    expect(createdCanvases[1]?.cleaned).toBe(true);
+  });
+
+  it("embeds forensic DCT payload when forensicEnabled or Anti-AI level is active", async () => {
+    const putImageDataSpy = vi.fn();
+    const { deps } = createFakeCanvasDeps();
+    const forensicDeps: CanvasEngineDeps = {
+      ...deps,
+      createCanvas: (w: number, h: number) => {
+        const base = deps.createCanvas(w, h);
+        const origGetContext = base.getContext;
+        base.getContext = (type: "2d") => {
+          const ctx = origGetContext(type);
+          if (!ctx) return null;
+          ctx.getImageData = () => ({
+            data: new Uint8ClampedArray(w * h * 4).fill(128),
+            width: w,
+            height: h,
+          });
+          ctx.putImageData = putImageDataSpy;
+          return ctx;
+        };
+        return base;
+      },
+    };
+
+    await renderWatermarkedImage(
+      sourceJpg,
+      watermarkPng,
+      {
+        ...DEFAULT_WATERMARK_CONFIG,
+        forensicEnabled: true,
+        forensicOwnerTag: "STUDIO-ALPHA",
+      },
+      forensicDeps,
+    );
+    expect(putImageDataSpy).toHaveBeenCalledTimes(1);
   });
 });

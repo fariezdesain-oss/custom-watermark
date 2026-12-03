@@ -181,5 +181,9 @@ export function settingsToWatermarkConfig(
       ? imageFormat.data
       : DEFAULT_WATERMARK_CONFIG.imageFormat,
     jpegQuality: DEFAULT_WATERMARK_CONFIG.jpegQuality,
+    protectionLevel: DEFAULT_WATERMARK_CONFIG.protectionLevel,
+    videoMotionMode: DEFAULT_WATERMARK_CONFIG.videoMotionMode,
+    forensicEnabled: DEFAULT_WATERMARK_CONFIG.forensicEnabled,
+    forensicOwnerTag: DEFAULT_WATERMARK_CONFIG.forensicOwnerTag,
   };
 }

@@ -87,6 +87,26 @@ describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
     });
     expect(advisory.hasWarning).toBe(true);
     expect(advisory.warnings).toHaveLength(3);
+
+    const floatingArgs = buildVideoWatermarkArgs("input.mp4", {
+      motionMode: "floating",
+      mode: "single",
+      protectionLevel: "anti-ai",
+      forensicEnabled: true,
+      ownerTag: "owner@studio",
+    });
+    const floatingFilter = floatingArgs[floatingArgs.indexOf("-filter_complex") + 1];
+    expect(floatingFilter).toContain("sin(0.85*if(isnan(t),0,t))");
+    expect(floatingArgs).toContain("-metadata");
+    expect(floatingArgs.join(" ")).toContain("comment=WatermarkStudio|v1|OWNER@STUDIO|anti-ai|floating");
+
+    const zoneHopTilingArgs = buildVideoWatermarkArgs("input.mp4", {
+      motionMode: "zone-hop",
+      mode: "tiling",
+      protectionLevel: "max",
+    });
+    const zoneFilter = zoneHopTilingArgs[zoneHopTilingArgs.indexOf("-filter_complex") + 1];
+    expect(zoneFilter).toContain("mod(if(isnan(t),0,t),10)");
   });
 
   it("lazy-loads once, reports 0-100% progress, cleans MEMFS, and terminates on cancel", async () => {

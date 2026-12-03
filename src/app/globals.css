@@ -387,6 +387,20 @@ sakuga-slider {
   --sk-slider-width: 100%;
 }
 
+.sakuga-progress-field {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  overflow: visible;
+  --sk-progress-width: min(100%, 440px);
+}
+
+sakuga-progress {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
 .sakuga-toggle-stage {
   position: relative;
   display: inline-block;

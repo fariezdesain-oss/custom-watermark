@@ -79,6 +79,7 @@ export default function RootLayout({
         <script src="/button.js" defer />
         <script src="/slider.js" defer />
         <script src="/toggle.js" defer />
+        <script src="/progress.js" defer />
       </body>
     </html>
   );

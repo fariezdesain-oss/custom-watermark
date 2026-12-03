@@ -23,6 +23,10 @@ import {
   type SakugaButtonHandle,
 } from "@/components/sakuga/SakugaButton";
 import {
+  SakugaProgress,
+  type SakugaProgressHandle,
+} from "@/components/sakuga/SakugaProgress";
+import {
   DEFAULT_WATERMARK_CONFIG,
   validateWatermarkImageFile,
   type WatermarkConfig,
@@ -126,6 +130,9 @@ export function VideoEditorWorkspace({
   const watermarkInputRef = useRef<HTMLInputElement | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
   const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
+  const progressBarRef = useRef<SakugaProgressHandle | null>(null);
+  const pendingRenderRef = useRef<{ blob: Blob; videoFile: File } | null>(null);
+  const finalizeTimerRef = useRef<number | null>(null);
   const [savingToAccount, setSavingToAccount] = useState(false);
 
   const [config, setConfig] = useState<WatermarkConfig>(initialConfig);
@@ -157,6 +164,9 @@ export function VideoEditorWorkspace({
     return () => {
       if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
       if (wmUrlRef.current) URL.revokeObjectURL(wmUrlRef.current);
+      if (finalizeTimerRef.current !== null) {
+        window.clearTimeout(finalizeTimerRef.current);
+      }
     };
   }, []);
 
@@ -329,6 +339,42 @@ export function VideoEditorWorkspace({
     }
   };
 
+  const finalizeCompletedRender = useCallback(async () => {
+    const pending = pendingRenderRef.current;
+    if (!pending) return;
+    pendingRenderRef.current = null;
+    if (finalizeTimerRef.current !== null) {
+      window.clearTimeout(finalizeTimerRef.current);
+      finalizeTimerRef.current = null;
+    }
+
+    setRenderedVideoBlob(pending.blob);
+    setIsRendering(false);
+    exportBtnRef.current?.done(1.8);
+
+    if (autoSaveResults) {
+      try {
+        await saveVideoBlobToAccount(pending.blob, pending.videoFile);
+        setStatusState("success");
+        setStatusMessage(
+          `Export MP4 selesai (${formatMb(pending.blob.size)}) dan tersimpan ke Riwayat Akun. Klik Download MP4 untuk unduh lokal.`,
+        );
+        return;
+      } catch (saveError) {
+        setStatusState("error");
+        setStatusMessage(
+          `Export MP4 lokal siap (${formatMb(pending.blob.size)}), namun gagal simpan ke akun: ${saveError instanceof Error ? saveError.message : "Kuota penuh."}`,
+        );
+        return;
+      }
+    }
+
+    setStatusState("success");
+    setStatusMessage(
+      `Export MP4 selesai (${formatMb(pending.blob.size)}). Klik Download MP4 untuk mengunduh langsung.`,
+    );
+  }, [autoSaveResults, saveVideoBlobToAccount]);
+
   const handleRenderVideo = async () => {
     if (!videoFile || !mediaPreview || !watermarkBlob) {
       setStatusState("error");
@@ -339,8 +385,15 @@ export function VideoEditorWorkspace({
     }
 
     const engine = getSharedVideoEngine();
+    pendingRenderRef.current = null;
+    if (finalizeTimerRef.current !== null) {
+      window.clearTimeout(finalizeTimerRef.current);
+      finalizeTimerRef.current = null;
+    }
+    progressBarRef.current?.reset();
     setIsRendering(true);
     setProgressPercent(2);
+    progressBarRef.current?.set(0.02);
     setRenderedVideoBlob(null);
     setStatusState("loading");
     setStatusMessage(
@@ -354,50 +407,55 @@ export function VideoEditorWorkspace({
         videoHeight: mediaPreview.height,
         watermarkFile: watermarkBlob,
         config,
-        onProgress: setProgressPercent,
+        onProgress: (nextPct) => {
+          setProgressPercent(nextPct);
+          progressBarRef.current?.set(nextPct / 100);
+        },
         onStatus: setStatusMessage,
       });
 
-      setRenderedVideoBlob(rendered.outputBlob);
+      pendingRenderRef.current = {
+        blob: rendered.outputBlob,
+        videoFile,
+      };
       setProgressPercent(100);
-      exportBtnRef.current?.done(1.8);
+      progressBarRef.current?.set(1);
+      setStatusMessage("Menyelesaikan animasi render MP4...");
 
-      if (autoSaveResults) {
-        try {
-          await saveVideoBlobToAccount(rendered.outputBlob, videoFile);
-          setStatusState("success");
-          setStatusMessage(
-            `Export MP4 selesai (${formatMb(rendered.outputBlob.size)}) dan tersimpan ke Riwayat Akun. Klik Download MP4 untuk unduh lokal.`,
-          );
-          return;
-        } catch (saveError) {
-          setStatusState("error");
-          setStatusMessage(
-            `Export MP4 lokal siap (${formatMb(rendered.outputBlob.size)}), namun gagal simpan ke akun: ${saveError instanceof Error ? saveError.message : "Kuota penuh."}`,
-          );
-          return;
-        }
+      if (
+        typeof window === "undefined" ||
+        !window.customElements?.get("sakuga-progress")
+      ) {
+        await finalizeCompletedRender();
+        return;
       }
 
-      setStatusState("success");
-      setStatusMessage(
-        `Export MP4 selesai (${formatMb(rendered.outputBlob.size)}). Klik Download MP4 untuk mengunduh langsung.`,
-      );
+      finalizeTimerRef.current = window.setTimeout(() => {
+        void finalizeCompletedRender();
+      }, 3500);
     } catch (error) {
+      pendingRenderRef.current = null;
+      progressBarRef.current?.reset();
+      setProgressPercent(0);
+      setIsRendering(false);
       setStatusState("error");
       setStatusMessage(
         error instanceof Error
           ? error.message
           : "Proses render video gagal atau dibatalkan.",
       );
-    } finally {
-      setIsRendering(false);
     }
   };
 
   const handleCancelRender = () => {
     const engine = getSharedVideoEngine();
     engine.cancel();
+    pendingRenderRef.current = null;
+    if (finalizeTimerRef.current !== null) {
+      window.clearTimeout(finalizeTimerRef.current);
+      finalizeTimerRef.current = null;
+    }
+    progressBarRef.current?.reset();
     setIsRendering(false);
     setProgressPercent(0);
     setStatusState("error");
@@ -510,31 +568,24 @@ export function VideoEditorWorkspace({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <strong className="text-sm font-extrabold">
-                    Status Render MP4 (FFmpeg.wasm Client-Side)
-                  </strong>
-                  <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
-                    {statusMessage}
-                  </p>
-                </div>
-                <span className="cel-mono text-sm font-extrabold">
-                  {progressPercent}%
-                </span>
+              <div>
+                <strong className="text-sm font-extrabold">
+                  Status Render MP4 (FFmpeg.wasm Client-Side)
+                </strong>
+                <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
+                  {statusMessage}
+                </p>
               </div>
 
-              <div
-                role="progressbar"
-                aria-label="Progres render video MP4"
-                aria-valuenow={progressPercent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="h-3 overflow-hidden rounded-full border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)]"
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--sk-acc)] transition-all duration-200"
-                  style={{ width: `${progressPercent}%` }}
+              <div className="pt-5 pb-1">
+                <SakugaProgress
+                  ref={progressBarRef}
+                  label="Progres render video MP4"
+                  value={progressPercent / 100}
+                  doneLabel="Selesai ✓"
+                  onDone={() => {
+                    void finalizeCompletedRender();
+                  }}
                 />
               </div>
 

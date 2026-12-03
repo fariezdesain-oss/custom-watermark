@@ -235,6 +235,7 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
       "/button.js",
       "/slider.js",
       "/toggle.js",
+      "/progress.js",
       "/vendor/ffmpeg/ffmpeg.js",
       "/vendor/ffmpeg/ffmpeg-core.js",
     ]) {
@@ -253,7 +254,8 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
       () =>
         Boolean(window.customElements.get("sakuga-button")) &&
         Boolean(window.customElements.get("sakuga-slider")) &&
-        Boolean(window.customElements.get("sakuga-toggle")),
+        Boolean(window.customElements.get("sakuga-toggle")) &&
+        Boolean(window.customElements.get("sakuga-progress")),
     );
 
     // Mount a live form harness styled with real page CSS + verbatim button.js & slider.js
@@ -433,6 +435,48 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     expect(exportSizes.png).toBeGreaterThan(100);
     expect(exportSizes.jpg).toBeGreaterThan(100);
     expect(exportSizes.webp).toBeGreaterThan(100);
+
+    // 5. Real <sakuga-progress> set(1, true) -> sakuga:done event -> reset()
+    const progressResult = await page.evaluate(async () => {
+      const form = document.getElementById("sakuga-audit-form")!;
+      const prog = document.createElement("sakuga-progress") as HTMLElement & {
+        set: (n: number, instant?: boolean) => void;
+        reset: () => void;
+        done: boolean;
+      };
+      prog.setAttribute("label", "Progres render audit");
+      form.appendChild(prog);
+
+      const doneFired = await new Promise<boolean>((resolve) => {
+        const timeout = window.setTimeout(() => resolve(false), 2500);
+        prog.addEventListener(
+          "sakuga:done",
+          () => {
+            window.clearTimeout(timeout);
+            resolve(true);
+          },
+          { once: true },
+        );
+        prog.set(1, true);
+      });
+
+      const doneStateBeforeReset = prog.done;
+      prog.reset();
+      const doneStateAfterReset = prog.done;
+      return {
+        doneFired,
+        doneStateBeforeReset,
+        doneStateAfterReset,
+        hasRoleProgressbar: Boolean(prog.shadowRoot?.querySelector('[role="progressbar"]')),
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+
+    expect(progressResult.hasRoleProgressbar).toBe(true);
+    expect(progressResult.doneFired).toBe(true);
+    expect(progressResult.doneStateBeforeReset).toBe(true);
+    expect(progressResult.doneStateAfterReset).toBe(false);
+    expect(progressResult.overflow).toBe(false);
   });
 
   test("Zero hydration mismatch pada /, /login, /register saat dark mode OS & localStorage aktif", async ({

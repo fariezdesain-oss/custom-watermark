@@ -19,6 +19,13 @@ export interface SakugaToggleElement extends HTMLElement {
   readonly value: string;
 }
 
+export interface SakugaProgressElement extends HTMLElement {
+  value: number;
+  readonly done: boolean;
+  set: (n: number, instant?: boolean) => void;
+  reset: () => void;
+}
+
 type CustomElementProps<T extends HTMLElement> = DetailedHTMLProps<
   HTMLAttributes<T>,
   T
@@ -50,6 +57,11 @@ declare module "react" {
         value?: string;
         checked?: boolean;
         disabled?: boolean;
+      };
+      "sakuga-progress": CustomElementProps<SakugaProgressElement> & {
+        label?: string;
+        value?: string | number;
+        "done-label"?: string;
       };
     }
   }

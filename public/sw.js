@@ -1,4 +1,4 @@
-const APP_SHELL_CACHE = "wm-studio-shell-v3";
+const APP_SHELL_CACHE = "wm-studio-shell-v4";
 const FFMPEG_VENDOR_CACHE = "wm-studio-ffmpeg-v1";
 const VALID_CACHES = new Set([APP_SHELL_CACHE, FFMPEG_VENDOR_CACHE]);
 
@@ -6,6 +6,7 @@ const PRECACHE_URLS = [
   "/button.js",
   "/slider.js",
   "/toggle.js",
+  "/progress.js",
   "/favicon.ico",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -26,7 +27,8 @@ function isCacheFirstStaticPath(pathname, url) {
     pathname.startsWith("/icons/") ||
     pathname === "/button.js" ||
     pathname === "/slider.js" ||
-    pathname === "/toggle.js"
+    pathname === "/toggle.js" ||
+    pathname === "/progress.js"
   );
 }
 

@@ -595,7 +595,7 @@ export function VideoEditorWorkspace({
                 <div
                   className={
                     isRendering || progressPercent > 0
-                      ? "pt-4 pb-1"
+                      ? "pt-1"
                       : "pointer-events-none h-0 overflow-hidden opacity-0"
                   }
                 >

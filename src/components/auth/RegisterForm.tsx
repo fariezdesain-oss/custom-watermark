@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CelPressLink } from "@/components/sakuga/CelPressLink";
 import { AlertCircle, Chrome, Loader2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
@@ -318,12 +318,13 @@ export function RegisterForm({
           <span className="text-sm text-[var(--vk-color-muted)]">
             Sudah memiliki akun terdaftar?
           </span>
-          <Link
+          <CelPressLink
             href={`/login?next=${encodeURIComponent(nextPath)}`}
-            className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-sm font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+            variant="surface-alt"
+            className="px-4 text-sm"
           >
             Masuk ke Akun
-          </Link>
+          </CelPressLink>
         </div>
       </div>
     </AuthPageShell>

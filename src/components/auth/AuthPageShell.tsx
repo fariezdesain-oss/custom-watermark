@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
+import { CelPressLink } from "@/components/sakuga/CelPressLink";
 
 export interface AuthPageShellProps {
   children: ReactNode;
@@ -40,13 +41,13 @@ export function AuthPageShell({
           </Link>
 
           <div className="flex items-center gap-2">
-            <Link
+            <CelPressLink
               href="/"
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:px-3.5 sm:text-sm"
+              className="px-2.5 text-xs sm:px-3.5 sm:text-sm"
             >
               <span className="sm:hidden">Beranda</span>
               <span className="hidden sm:inline">Kembali ke Beranda</span>
-            </Link>
+            </CelPressLink>
             <SakugaThemeToggle size="compact" />
           </div>
         </div>
@@ -106,12 +107,13 @@ export function AuthPageShell({
                 </li>
               </ul>
             )}
-            <Link
+            <CelPressLink
               href={asideCtaHref}
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border-[3px] border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 py-2.5 text-sm font-extrabold text-[var(--vk-color-text)] no-underline shadow-[4px_5px_0_var(--sk-acc)] transition-transform hover:-translate-y-0.5"
+              variant="accent"
+              className="w-full px-4 py-2.5 text-sm font-extrabold"
             >
               {asideCtaLabel}
-            </Link>
+            </CelPressLink>
           </CelMotionCard>
         </div>
       </main>

@@ -58,6 +58,7 @@
     #d63384 96%
   );
   --brand-sparkle-fill: #6b62f6;
+  --cel-press-active-bg: #ffe4f1;
 }
 
 :root[data-theme="dark"] {
@@ -104,6 +105,7 @@
     #ff8cc4 96%
   );
   --brand-sparkle-fill: #b8b3ff;
+  --cel-press-active-bg: #332c78;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -137,6 +139,7 @@
       #ff8cc4 96%
     );
     --brand-sparkle-fill: #b8b3ff;
+    --cel-press-active-bg: #332c78;
   }
 }
 
@@ -289,6 +292,68 @@ h4 {
 .cel-mono {
   font-family: var(--vk-font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes cel-press-halo {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16, 1.24);
+  }
+}
+
+.cel-press-btn {
+  transition:
+    transform 130ms var(--vk-ease),
+    box-shadow 130ms var(--vk-ease),
+    background-color 130ms ease,
+    border-color 130ms ease;
+}
+
+@media (hover: hover) {
+  .cel-press-btn:hover {
+    transform: translate(-1px, -2px);
+    background-color: var(--vk-color-surface-alt);
+    box-shadow: 4px 6px 0 var(--sk-soft);
+  }
+}
+
+.cel-press-btn:active,
+.cel-press-btn[data-pressing="true"] {
+  transform: translate(3px, 4px) scale(0.97);
+  box-shadow: 0 0 0 var(--sk-soft);
+  background-color: var(--cel-press-active-bg);
+  border-color: var(--sk-acc);
+}
+
+.cel-press-btn[data-pressing="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid var(--sk-acc);
+  pointer-events: none;
+  animation: cel-press-halo 220ms var(--vk-ease) forwards;
+}
+
+.cel-press-btn:focus-visible {
+  outline: 2px solid var(--sk-acc);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cel-press-btn:hover,
+  .cel-press-btn:active,
+  .cel-press-btn[data-pressing="true"] {
+    transform: none;
+  }
+
+  .cel-press-btn[data-pressing="true"]::after {
+    animation: none;
+  }
 }
 
 .sakuga-slider-field {

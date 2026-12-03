@@ -13,6 +13,7 @@ import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { HeroMotionGraphCard } from "./HeroMotionGraphCard";
 import { SakugaButton } from "@/components/sakuga/SakugaButton";
+import { CelPressLink } from "@/components/sakuga/CelPressLink";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, RESULT_RETENTION_DAYS, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
 
@@ -107,12 +108,12 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
           <div className="flex items-center gap-2">
             <SakugaThemeToggle size="compact" />
 
-            <Link
+            <CelPressLink
               href={isAuthenticated ? "/editor" : "/login"}
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-sm font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_4px_0_var(--sk-soft)] transition-transform hover:-translate-y-0.5 sm:px-4"
+              className="px-3 text-sm sm:px-4"
             >
               {isAuthenticated ? "Buka Editor" : "Masuk"}
-            </Link>
+            </CelPressLink>
           </div>
         </div>
       </header>

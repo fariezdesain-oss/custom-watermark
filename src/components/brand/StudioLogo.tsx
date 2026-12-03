@@ -14,11 +14,12 @@ export function StudioBrandMark({
   return (
     <span
       aria-hidden="true"
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[11px] border-2 border-[var(--brand-mark-border)] shadow-[2px_3px_0_var(--sk-acc)] transition-transform duration-200 group-hover:-translate-y-0.5 ${className}`}
+      className={`relative inline-flex aspect-square shrink-0 grow-0 items-center justify-center overflow-hidden rounded-[11px] border-2 border-[var(--brand-mark-border)] shadow-[2px_3px_0_var(--sk-acc)] transition-transform duration-200 group-hover:-translate-y-0.5 ${className}`}
       style={{ backgroundColor: "var(--brand-mark-bg)" }}
     >
       <svg
         viewBox="0 0 100 100"
+        preserveAspectRatio="xMidYMid meet"
         fill="none"
         className="h-full w-full"
         aria-hidden="true"
@@ -32,16 +33,16 @@ export function StudioBrandMark({
             <stop offset="0%" stopColor="#FFFFFF" />
             <stop offset="100%" stopColor="#D6D1FF" />
           </linearGradient>
-          <linearGradient id="ws-mark-drop-l" x1="58" y1="22" x2="33" y2="78" gradientUnits="userSpaceOnUse">
+          <linearGradient id="ws-mark-drop-l" x1="56" y1="22" x2="30" y2="78" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#FAF9FF" />
             <stop offset="48%" stopColor="#ACA3FF" />
             <stop offset="100%" stopColor="#685CF4" />
           </linearGradient>
-          <linearGradient id="ws-mark-drop-r" x1="65" y1="45" x2="54" y2="82" gradientUnits="userSpaceOnUse">
+          <linearGradient id="ws-mark-drop-r" x1="66" y1="47" x2="54" y2="81" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#FFAAD9" />
             <stop offset="100%" stopColor="#FF559F" />
           </linearGradient>
-          <linearGradient id="ws-mark-spark" x1="65" y1="16" x2="88" y2="38" gradientUnits="userSpaceOnUse">
+          <linearGradient id="ws-mark-spark" x1="66" y1="14" x2="88" y2="36" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#FFFFFF" />
             <stop offset="100%" stopColor="#DDD7FF" />
           </linearGradient>
@@ -51,42 +52,42 @@ export function StudioBrandMark({
 
         {/* Viewfinder brackets (top-left, bottom-left, bottom-right) */}
         <path
-          d="M 18 39 V 25 Q 18 18 25 18 H 37"
+          d="M 16 37 V 23 Q 16 16 23 16 H 35"
           stroke="url(#ws-mark-bracket)"
-          strokeWidth="6.5"
+          strokeWidth="6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
-          d="M 18 63 V 77 Q 18 84 25 84 H 38"
+          d="M 16 63 V 77 Q 16 84 23 84 H 37"
           stroke="url(#ws-mark-bracket)"
-          strokeWidth="6.5"
+          strokeWidth="6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
           d="M 63 84 H 77 Q 84 84 84 77 V 63"
           stroke="url(#ws-mark-bracket)"
-          strokeWidth="6.5"
+          strokeWidth="6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
 
         {/* Top-right 4-point sparkle */}
         <path
-          d="M 76 14 C 77.8 22 80 24.2 88 26 C 80 27.8 77.8 30 76 38 C 74.2 30 72 27.8 64 26 C 72 24.2 74.2 22 76 14 Z"
+          d="M 77.5 14 C 79.1 21.4 81.1 23.4 88.5 25 C 81.1 26.6 79.1 28.6 77.5 36 C 75.9 28.6 73.9 26.6 66.5 25 C 73.9 23.4 75.9 21.4 77.5 14 Z"
           fill="url(#ws-mark-spark)"
         />
 
-        {/* Central split droplet - left lavender/indigo crescent */}
+        {/* Balanced split droplet - left lavender/indigo crescent */}
         <path
-          d="M 50.5 18.5 C 55.6 27.2 60 34.8 63.2 41 C 51.8 48.2 48.2 62.5 44.8 80.2 C 37.2 77.4 32.5 70.4 32.5 62 C 32.5 48.4 42.6 33.4 50.5 18.5 Z"
+          d="M 50 21 C 55.5 29 60.5 36.5 63.5 42.5 C 51 50.5 46.8 64.5 44.5 80.5 C 34.2 78.2 28 70.2 28 60 C 28 46.8 40.5 33.2 50 21 Z"
           fill="url(#ws-mark-drop-l)"
         />
 
-        {/* Central split droplet - right sakura petal */}
+        {/* Balanced split droplet - right sakura petal */}
         <path
-          d="M 65.8 45.6 C 68.7 51.4 70 56.8 70 62 C 70 73.2 61.2 81.6 50.2 81.6 C 52.5 66.5 56.4 53.4 65.8 45.6 Z"
+          d="M 66.5 47.2 C 70 53 72 56.8 72 60.5 C 72 72.5 62.5 81 50.5 81 C 52.8 66.5 56.8 54.5 66.5 47.2 Z"
           fill="url(#ws-mark-drop-r)"
         />
       </svg>

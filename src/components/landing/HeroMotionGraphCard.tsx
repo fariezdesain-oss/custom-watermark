@@ -326,7 +326,7 @@ export function HeroMotionGraphCard() {
                 isPaused ? "Putar animasi pratinjau" : "Jeda animasi pratinjau"
               }
               aria-pressed={isPaused}
-              className="flex min-h-11 w-full items-center justify-between rounded-lg border-2 border-[#49428A] bg-[#1D1A4A] px-2.5 text-[11px] font-bold text-[#F5F0FF] transition-colors hover:border-[#FF5FA8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5FA8]"
+              className="flex min-h-12 w-full items-center justify-between rounded-lg border-2 border-[#49428A] bg-[#1D1A4A] px-2.5 text-[11px] font-bold text-[#F5F0FF] transition-colors hover:border-[#FF5FA8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5FA8]"
             >
               <span className="text-[#C9C3E6]">Pratinjau</span>
               <span className="cel-mono inline-flex items-center gap-1.5 text-[#F9A8D4]">

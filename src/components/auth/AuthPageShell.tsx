@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, Star } from "lucide-react";
 import { StudioLogo } from "@/components/brand/StudioLogo";
 import type { ReactNode } from "react";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
+import { SakugaButton } from "@/components/sakuga/SakugaButton";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 import { CelPressLink } from "@/components/sakuga/CelPressLink";
 
@@ -29,10 +31,12 @@ export function AuthPageShell({
   asideCtaLabel,
   asideBody,
 }: AuthPageShellProps) {
+  const router = useRouter();
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)]/95 shadow-[0_4px_0_rgba(184,179,255,0.45)] backdrop-blur-sm">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:gap-4 sm:px-6">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6">
           <Link
             href="/"
             className="inline-flex min-h-11 items-center text-[var(--vk-color-text)] no-underline"
@@ -40,14 +44,11 @@ export function AuthPageShell({
             <StudioLogo compactOnMobile />
           </Link>
 
-          <div className="flex items-center gap-2">
-            <CelPressLink
-              href="/"
-              className="px-2.5 text-xs sm:px-3.5 sm:text-sm"
-            >
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <SakugaButton variant="secondary" onClick={() => router.push("/")}>
               <span className="sm:hidden">Beranda</span>
               <span className="hidden sm:inline">Kembali ke Beranda</span>
-            </CelPressLink>
+            </SakugaButton>
             <SakugaThemeToggle size="compact" />
           </div>
         </div>

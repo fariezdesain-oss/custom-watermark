@@ -13,7 +13,6 @@ import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { HeroMotionGraphCard } from "./HeroMotionGraphCard";
 import { SakugaButton } from "@/components/sakuga/SakugaButton";
-import { CelPressLink } from "@/components/sakuga/CelPressLink";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, RESULT_RETENTION_DAYS, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
 
@@ -108,12 +107,9 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
           <div className="flex items-center gap-2">
             <SakugaThemeToggle size="compact" />
 
-            <CelPressLink
-              href={isAuthenticated ? "/editor" : "/login"}
-              className="px-3 text-sm sm:px-4"
-            >
+            <SakugaButton variant="secondary" onClick={handleStart}>
               {isAuthenticated ? "Buka Editor" : "Masuk"}
-            </CelPressLink>
+            </SakugaButton>
           </div>
         </div>
       </header>
@@ -309,10 +305,10 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
           </span>
           <div className="flex items-center gap-4">
             <Link
-              href="/login"
+              href={startHref}
               className="inline-flex min-h-11 items-center px-2 font-semibold text-[var(--vk-color-text)] no-underline hover:underline"
             >
-              Masuk
+              {isAuthenticated ? "Buka Editor" : "Masuk"}
             </Link>
             <Link
               href="/register"

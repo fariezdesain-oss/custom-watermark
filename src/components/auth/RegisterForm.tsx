@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Check, Chrome, Loader2 } from "lucide-react";
+import { AlertCircle, Chrome, Loader2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
@@ -187,23 +187,6 @@ export function RegisterForm({
       </p>
 
       <div className="mt-5 grid gap-4">
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
-        >
-          <Check
-            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vk-color-success)]"
-            aria-hidden="true"
-          />
-          <div>
-            <strong>Pendaftaran langsung menyiapkan ruang akun privat</strong>
-            <p className="mt-0.5 text-xs text-[var(--vk-color-muted)]">
-              Profil, pengaturan default watermark, dan kuota penyimpanan
-              pribadi {quotaMb} MB aktif otomatis setelah registrasi.
-            </p>
-          </div>
-        </div>
-
         {errorMessage ? (
           <div
             role="alert"

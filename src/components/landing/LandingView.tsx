@@ -161,17 +161,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                 </SakugaButton>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-[var(--vk-color-muted)]">
-                <span>Belum punya akun?</span>
-                <Link
-                  href="/register"
-                  className="inline-flex min-h-11 items-center font-bold text-[var(--vk-color-text)] underline decoration-[var(--sk-acc)] decoration-2 underline-offset-4"
-                >
-                  Daftar gratis di sini
-                </Link>
-              </div>
-
-              <div className="mt-5 inline-flex items-center gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 py-2 text-xs font-semibold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] sm:text-sm">
+              <div className="mt-6 inline-flex items-center gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 py-2 text-xs font-semibold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] sm:text-sm">
                 <Check
                   className="h-4 w-4 shrink-0 text-[var(--vk-color-success)]"
                   aria-hidden="true"

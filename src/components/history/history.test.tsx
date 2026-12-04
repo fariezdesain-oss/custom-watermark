@@ -113,7 +113,11 @@ describe("HistoryWorkspace (/history) T-018", () => {
     });
 
     expect(screen.getAllByText(/15\.0 MB \/ 250 MB/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Sisa 29 hari")).toBeTruthy();
+    const expiryBadge = screen.getByText("Sisa 29 hari");
+    expect(expiryBadge.parentElement?.className).toContain("inset-x-2");
+    expect(expiryBadge.parentElement?.className).toContain("justify-between");
+    const cekForensikBtn = screen.getByRole("button", { name: /Cek Forensik/i });
+    expect(cekForensikBtn.parentElement?.className).toContain("grid-cols-1");
 
     // Filter to Video MP4
     fireEvent.click(screen.getByRole("tab", { name: "Video MP4 (1)" }));

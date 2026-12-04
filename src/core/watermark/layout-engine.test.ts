@@ -126,6 +126,15 @@ describe("WatermarkLayoutEngine (T-009)", () => {
     expect(
       placements.every((p) => p.width === first?.width && p.alpha === 0.78),
     ).toBe(true);
+
+    const maxPlacements = computePlacements(media, watermark, {
+      ...DEFAULT_WATERMARK_CONFIG,
+      mode: "tiling",
+      scalePercent: 20,
+      tileSpacingPercent: 25,
+      protectionLevel: "max",
+    });
+    expect(maxPlacements.length).toBeGreaterThanOrEqual(placements.length * 2);
   });
 
   it("clamps pointer drag and resize scale calculations safely", () => {

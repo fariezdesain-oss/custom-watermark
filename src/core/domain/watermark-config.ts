@@ -69,6 +69,7 @@ export const watermarkConfigSchema = z.object({
   videoMotionMode: videoMotionModeSchema.default("static"),
   forensicEnabled: z.boolean().default(false),
   forensicOwnerTag: z.string().max(16).default(""),
+  forensicResizeResistant: z.boolean().default(false),
 });
 
 export type WatermarkConfig = z.infer<typeof watermarkConfigSchema>;

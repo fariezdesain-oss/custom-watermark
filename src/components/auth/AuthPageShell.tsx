@@ -44,11 +44,10 @@ export function AuthPageShell({
             <StudioLogo compactOnMobile />
           </Link>
 
-          <div className="flex items-center gap-1 sm:gap-1.5">
+          <div className="flex items-center gap-2">
             <SakugaButton
               variant="secondary"
               compact
-              className="-mx-2 sm:-mx-4"
               onClick={() => router.push("/")}
             >
               <span className="sm:hidden">Beranda</span>

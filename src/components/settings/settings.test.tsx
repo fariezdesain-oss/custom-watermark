@@ -95,6 +95,18 @@ describe("SettingsWorkspace (/settings) T-019", () => {
     expect(screen.getByText("3 / 20 preset")).toBeTruthy();
 
     // Update scale & save default settings
+    const saveBtn = screen
+      .getByText("Simpan Pengaturan Default")
+      .closest("sakuga-button");
+    expect(saveBtn?.className).toContain("w-full sm:w-auto");
+    const navEl = document.querySelector('nav[aria-label="Navigasi utama"]');
+    expect(navEl?.className).toContain("lg:flex");
+    const themeSwitchGroup = screen.getByRole("group", {
+      name: "Saklar tema terang dan gelap",
+    });
+    expect(themeSwitchGroup.className).toContain("gap-2");
+    expect(themeSwitchGroup.className).toContain("sm:gap-3");
+
     const scaleInput = screen.getByLabelText("Ukuran Default (% lebar)");
     fireEvent.change(scaleInput, { target: { value: "35" } });
     fireEvent.click(screen.getByText("Simpan Pengaturan Default"));

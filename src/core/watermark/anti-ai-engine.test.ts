@@ -98,11 +98,12 @@ describe("Anti-AI visual hardening engine", () => {
       { ...DEFAULT_WATERMARK_CONFIG, protectionLevel: "max" },
       { width: 800, height: 600 },
     );
-    expect(max.ctx.drawImage).toHaveBeenCalledTimes(6); // screen echo + overlay + source-over per placement
+    expect(max.ctx.drawImage).toHaveBeenCalledTimes(8); // difference + screen + overlay + source-over per placement
+    expect(max.ops).toContain("difference");
     expect(max.ops).toContain("screen");
     expect(max.ops).toContain("overlay");
     expect(max.ops).toContain("source-over");
-    expect(max.ctx.stroke).toHaveBeenCalled();
+    expect(vi.mocked(max.ctx.stroke!).mock.calls.length).toBeGreaterThanOrEqual(40);
 
     const stdGridCtx = makeCtx();
     drawAntiAiMicroGrid(
@@ -123,7 +124,7 @@ describe("Anti-AI visual hardening engine", () => {
       { width: 800, height: 600 },
       { skipMicroGrid: true },
     );
-    expect(spriteCtx.ctx.drawImage).toHaveBeenCalledTimes(3);
-    expect(spriteCtx.ctx.stroke).not.toHaveBeenCalled();
+    expect(spriteCtx.ctx.drawImage).toHaveBeenCalledTimes(4);
+    expect(spriteCtx.ctx.stroke).toHaveBeenCalled();
   });
 });

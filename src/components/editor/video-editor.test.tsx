@@ -27,6 +27,6 @@ describe("VideoEditorWorkspace (T-013)", () => {
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("\u2014");
     expect(html).toContain("lg:sticky lg:top-[84px]");
-    expect(html).toContain("grid-cols-2 gap-2 pt-1 sm:flex");
+    expect(html).toContain("grid-cols-2 gap-2 pt-1 sm:grid-cols-4");
   });
 });

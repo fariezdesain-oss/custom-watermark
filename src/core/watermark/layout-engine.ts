@@ -103,6 +103,39 @@ export function presetToNormalizedCenter(
   };
 }
 
+function computeTilingStep(
+  mediaWidth: number,
+  drawSize: Dimensions,
+  config: Pick<WatermarkConfig, "tileSpacingPercent" | "protectionLevel">,
+): { stepX: number; stepY: number } {
+  const rawGapPx = Math.max(
+    8,
+    mediaWidth * (clamp(config.tileSpacingPercent, 5, 100) / 100),
+  );
+
+  if (config.protectionLevel === "max") {
+    const gapX = Math.min(rawGapPx * 0.35, Math.max(8, drawSize.width * 0.28));
+    const gapY = Math.min(rawGapPx * 0.28, Math.max(8, drawSize.height * 0.45));
+    return {
+      stepX: Math.max(20, drawSize.width * 0.88 + gapX),
+      stepY: Math.max(18, drawSize.height * 1.15 + gapY),
+    };
+  }
+
+  if (config.protectionLevel === "anti-ai") {
+    const gapX = rawGapPx * 0.68;
+    return {
+      stepX: Math.max(24, drawSize.width + gapX),
+      stepY: Math.max(22, drawSize.height + gapX * 0.6),
+    };
+  }
+
+  return {
+    stepX: Math.max(24, drawSize.width + rawGapPx),
+    stepY: Math.max(24, drawSize.height + rawGapPx * 0.85),
+  };
+}
+
 /**
  * Single source of truth computing exact watermark placements for live preview,
  * full-res Canvas export, and transparent video overlay generation.
@@ -150,12 +183,11 @@ export function computePlacements(
     ];
   }
 
-  const gapPx = Math.max(
-    8,
-    safeMediaDim.width * (clamp(config.tileSpacingPercent, 5, 100) / 100),
+  const { stepX, stepY } = computeTilingStep(
+    safeMediaDim.width,
+    drawSize,
+    config,
   );
-  const stepX = Math.max(24, drawSize.width + gapPx);
-  const stepY = Math.max(24, drawSize.height + gapPx * 0.85);
 
   const marginX =
     safeMediaDim.width * (clamp(config.marginPercent, 0, 20) / 100);

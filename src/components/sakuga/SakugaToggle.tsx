@@ -62,16 +62,39 @@ export function SakugaToggle({
     }
   }, [checked]);
 
-  return (
+  const toggleElement = (
     <sakuga-toggle
       ref={toggleRef}
       label={label}
       name={name}
       value={value}
       disabled={disabled || undefined}
-      className={bare || compact ? "sakuga-toggle-bare" : undefined}
+      className="sakuga-toggle-bare"
       suppressHydrationWarning
     />
+  );
+
+  if (bare) {
+    return toggleElement;
+  }
+
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      <span
+        className={`min-w-0 flex-1 text-xs font-bold leading-snug text-[var(--vk-color-text)] ${
+          disabled ? "opacity-75" : ""
+        }`}
+      >
+        {label}
+      </span>
+      <span
+        className={
+          compact ? "sakuga-toggle-compact-box" : "sakuga-toggle-regular-box"
+        }
+      >
+        {toggleElement}
+      </span>
+    </div>
   );
 }
 
@@ -140,14 +163,14 @@ export function SakugaThemeToggle({
       <div
         role="group"
         aria-label="Saklar tema terang dan gelap"
-        className="flex flex-wrap items-center justify-center gap-3 py-1"
+        className="flex flex-wrap items-center justify-center gap-2 py-1 sm:gap-3"
       >
         <button
           type="button"
           onClick={() => applyMode("light")}
           aria-label="Aktifkan mode terang"
           aria-pressed={!effectiveIsDark}
-          className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3.5 text-xs font-extrabold transition-colors ${
+          className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 text-xs font-extrabold transition-colors sm:px-3.5 ${
             !effectiveIsDark
               ? "border-[var(--vk-color-border)] bg-[#FFE4F1] text-[#1D1A4A] shadow-[2px_3px_0_var(--sk-acc)]"
               : "border-transparent text-[var(--vk-color-muted)]"
@@ -163,7 +186,7 @@ export function SakugaThemeToggle({
           onClick={() => applyMode("dark")}
           aria-label="Aktifkan mode gelap"
           aria-pressed={effectiveIsDark}
-          className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3.5 text-xs font-extrabold transition-colors ${
+          className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 text-xs font-extrabold transition-colors sm:px-3.5 ${
             effectiveIsDark
               ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_3px_0_var(--sk-pri)]"
               : "border-transparent text-[var(--vk-color-muted)]"

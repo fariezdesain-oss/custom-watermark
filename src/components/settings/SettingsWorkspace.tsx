@@ -716,11 +716,12 @@ export function SettingsWorkspace({
                   </span>
                 </label>
 
-                <div className="flex justify-end pt-1">
+                <div className="flex justify-stretch pt-1 sm:justify-end">
                   <SakugaButton
                     ref={saveBtnRef}
                     type="submit"
                     variant="primary"
+                    className="w-full sm:w-auto"
                     disabled={saving || loading}
                   >
                     {saving

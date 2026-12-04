@@ -82,8 +82,8 @@ export function perturbPlacementsForAntiAi(
 }
 
 /**
- * Draws a subtle alternating dual-tone diagonal micro-grid across the canvas in `max` protection mode
- * so AI inpainters face high-frequency structural discontinuity behind the watermark.
+ * Draws a dense multi-angle alternating tri-tone diagonal micro-grid across the canvas in `max` protection mode
+ * so AI inpainters face high-frequency structural and chromatic discontinuity across the entire frame.
  */
 export function drawAntiAiMicroGrid(
   ctx: Canvas2DContextLike,
@@ -103,9 +103,15 @@ export function drawAntiAiMicroGrid(
   }
 
   const rand = mulberry32(seed ^ 0x9e3779b9);
-  const step = Math.max(56, Math.min(160, Math.round(Math.min(width, height) / 9)));
+  const minDim = Math.min(width, height);
+  const step = Math.max(18, Math.min(36, Math.round(minDim / 24)));
   const offset = Math.round(rand() * (step * 0.5));
-  const strokeW = Math.max(1, Math.round(Math.min(width, height) / 720));
+  const strokeW = Math.max(1, Math.round(minDim / 640));
+  const palette = [
+    "rgba(255, 255, 255, 0.9)",
+    "rgba(29, 26, 74, 0.88)",
+    "rgba(255, 95, 168, 0.78)",
+  ] as const;
 
   ctx.save();
   if ("globalCompositeOperation" in ctx) {
@@ -115,16 +121,102 @@ export function drawAntiAiMicroGrid(
 
   let index = 0;
   for (let x = -height + offset; x < width + height; x += step) {
-    ctx.globalAlpha = index % 2 === 0 ? 0.08 : 0.06;
-    ctx.strokeStyle =
-      index % 2 === 0
-        ? "rgba(255, 255, 255, 0.9)"
-        : "rgba(29, 26, 74, 0.85)";
+    const jitter = (rand() - 0.5) * 4;
+    ctx.globalAlpha = index % 2 === 0 ? 0.15 : 0.11;
+    ctx.strokeStyle = palette[index % palette.length];
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + height * 0.65, height);
+    ctx.moveTo(x + jitter, 0);
+    ctx.lineTo(x + height * 0.65 - jitter, height);
+    ctx.stroke();
+
+    ctx.globalAlpha = index % 2 === 0 ? 0.1 : 0.14;
+    ctx.strokeStyle = palette[(index + 1) % palette.length];
+    ctx.beginPath();
+    ctx.moveTo(x - jitter, height);
+    ctx.lineTo(x + height * 0.55 + jitter, 0);
     ctx.stroke();
     index += 1;
+  }
+
+  const hStep = Math.max(22, Math.round(step * 1.35));
+  for (let y = offset; y < height; y += hStep) {
+    const yJitter = (rand() - 0.5) * 3;
+    ctx.globalAlpha = 0.08;
+    ctx.strokeStyle = palette[index % palette.length];
+    ctx.beginPath();
+    ctx.moveTo(0, y + yJitter);
+    ctx.lineTo(width, y - yJitter);
+    ctx.stroke();
+    index += 1;
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws a localized high-frequency cross-hatch and micro-stipple field across and slightly beyond
+ * a single placement bounding box to fragment AI segmentation mask edges.
+ */
+function drawPlacementDisruptionField(
+  ctx: Canvas2DContextLike,
+  placement: WatermarkPlacement,
+  rand: () => number,
+): void {
+  if (
+    typeof ctx.beginPath !== "function" ||
+    typeof ctx.moveTo !== "function" ||
+    typeof ctx.lineTo !== "function" ||
+    typeof ctx.stroke !== "function"
+  ) {
+    return;
+  }
+
+  const padW = placement.width * 1.24;
+  const padH = placement.height * 1.38;
+  const halfW = padW / 2;
+  const halfH = padH / 2;
+  const localStep = Math.max(
+    7,
+    Math.min(18, Math.round(Math.min(padW, padH) / 5)),
+  );
+
+  ctx.save();
+  ctx.translate(placement.centerX, placement.centerY);
+  ctx.rotate(placement.rotationRad);
+  if ("globalCompositeOperation" in ctx) {
+    ctx.globalCompositeOperation = "overlay";
+  }
+  ctx.lineWidth = 1;
+
+  let idx = 0;
+  for (let x = -halfW - halfH; x <= halfW + halfH; x += localStep) {
+    const j = (rand() - 0.5) * 2.5;
+    ctx.globalAlpha = idx % 2 === 0 ? 0.2 : 0.14;
+    ctx.strokeStyle =
+      idx % 3 === 0
+        ? "rgba(255, 95, 168, 0.85)"
+        : idx % 2 === 0
+          ? "rgba(255, 255, 255, 0.9)"
+          : "rgba(29, 26, 74, 0.88)";
+    ctx.beginPath();
+    ctx.moveTo(Math.max(-halfW, x + j), -halfH);
+    ctx.lineTo(Math.min(halfW, x + padH * 0.5 - j), halfH);
+    ctx.stroke();
+    idx += 1;
+  }
+
+  if (typeof ctx.fillRect === "function") {
+    if ("globalCompositeOperation" in ctx) {
+      ctx.globalCompositeOperation = "difference";
+    }
+    const stippleCount = Math.min(36, Math.max(12, Math.round((padW * padH) / 450)));
+    for (let s = 0; s < stippleCount; s += 1) {
+      const sx = (rand() * 2 - 1) * halfW;
+      const sy = (rand() * 2 - 1) * halfH;
+      ctx.globalAlpha = 0.08 + rand() * 0.08;
+      ctx.fillStyle = s % 2 === 0 ? "#FFFFFF" : "#FF5FA8";
+      ctx.fillRect(sx, sy, 2, 2);
+    }
   }
 
   ctx.restore();
@@ -184,17 +276,32 @@ export function drawAntiAiWatermarkPlacements(
     drawAntiAiMicroGrid(ctx, dims.width, dims.height, config, seed);
   }
 
+  const localRand = mulberry32(seed ^ 0x517cc1b7);
+
   for (const placement of perturbed) {
     if (placement.alpha <= 0) continue;
 
     if (isMax) {
+      drawPlacementDisruptionField(ctx, placement, localRand);
+
+      // Counter-chromatic difference echo disrupts edge-preserving AI mask segmentation
+      drawSingleRotatedPass(
+        ctx,
+        watermark,
+        placement,
+        placement.alpha * 0.16,
+        -2,
+        -1.5,
+        "difference",
+      );
+
       // Micro-echo creates dual-tone edge ambiguity against edge-preserving AI inpainting
       drawSingleRotatedPass(
         ctx,
         watermark,
         placement,
-        placement.alpha * 0.24,
-        1.5,
+        placement.alpha * 0.28,
+        2,
         1.5,
         "screen",
       );
@@ -205,7 +312,7 @@ export function drawAntiAiWatermarkPlacements(
       ctx,
       watermark,
       placement,
-      placement.alpha * (isMax ? 0.5 : 0.42),
+      placement.alpha * (isMax ? 0.55 : 0.42),
       0,
       0,
       "overlay",
@@ -216,7 +323,7 @@ export function drawAntiAiWatermarkPlacements(
       ctx,
       watermark,
       placement,
-      placement.alpha * (isMax ? 0.72 : 0.78),
+      placement.alpha * (isMax ? 0.78 : 0.78),
       0,
       0,
       "source-over",

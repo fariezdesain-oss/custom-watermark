@@ -411,9 +411,18 @@ sakuga-button {
 }
 
 sakuga-button.sakuga-btn-compact {
-  transform: scale(0.81);
-  transform-origin: center;
-  margin-block: -5px;
+  --sk-bw: 2.5px;
+  --sk-r: 12px;
+  --sk-sh: 3px 4px 0 var(--sk-soft);
+  --sk-btn-sh: var(--sk-sh);
+  --sk-alt-sh: var(--sk-sh);
+}
+
+sakuga-button.sakuga-btn-compact::part(button) {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 1.2;
 }
 
 sakuga-button.sakuga-btn-mini {
@@ -436,6 +445,18 @@ sakuga-button.w-full,
 sakuga-button[data-full="true"] {
   display: block;
   width: 100%;
+}
+
+sakuga-button.w-full::part(button),
+sakuga-button[data-full="true"]::part(button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 22px;
+  font-size: 16px;
+  line-height: 1.2;
 }
 
 sakuga-slider {
@@ -509,6 +530,38 @@ body:has([role="dialog"][aria-modal="true"]) canvas.sakuga-fx {
 sakuga-toggle.sakuga-toggle-bare {
   display: block;
   margin: 0;
+}
+
+.sakuga-toggle-compact-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 30px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.sakuga-toggle-compact-box > sakuga-toggle {
+  transform: scale(0.52);
+  transform-origin: center;
+}
+
+.sakuga-toggle-regular-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 78px;
+  height: 40px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.sakuga-toggle-regular-box > sakuga-toggle {
+  transform: scale(0.72);
+  transform-origin: center;
 }
 
 .sakuga-knob-icon {

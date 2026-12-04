@@ -305,10 +305,11 @@ export function PresetsWorkspace() {
           </div>
 
           {!loading ? (
-            <div className="flex flex-col items-end gap-1">
+            <div className="flex w-full flex-col items-start gap-1 sm:w-auto sm:items-end">
               <SakugaButton
                 ref={addBtnRef}
                 variant="primary"
+                className="w-full sm:w-auto"
                 disabled={usage.preset_count >= usage.max_presets}
                 onClick={() => setAddOpen(true)}
               >
@@ -445,47 +446,51 @@ export function PresetsWorkspace() {
                   </span>
                 </div>
 
-                <div className="mt-auto flex flex-wrap gap-2 border-t-2 border-[var(--vk-color-border)]/15 pt-3">
-                  <Link
-                    href={`/editor?preset=${item.id}`}
-                    className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 text-xs font-extrabold text-[#1D1A4A] no-underline"
-                  >
-                    Pakai di Editor
-                  </Link>
-                  <Link
-                    href={`/editor/video?preset=${item.id}`}
-                    className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline"
-                  >
-                    Video
-                  </Link>
-                  {!item.is_default ? (
+                <div className="mt-auto grid gap-2 border-t-2 border-[var(--vk-color-border)]/15 pt-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href={`/editor?preset=${item.id}`}
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[#1D1A4A] no-underline shadow-[2px_2px_0_var(--sk-soft)]"
+                    >
+                      Pakai di Editor
+                    </Link>
+                    <Link
+                      href={`/editor/video?preset=${item.id}`}
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline"
+                    >
+                      Video
+                    </Link>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {!item.is_default ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleSetDefault(item)}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 py-1.5 text-center text-xs font-bold leading-tight"
+                      >
+                        Jadikan Default
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      onClick={() => void handleSetDefault(item)}
-                      className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-bold"
+                      onClick={() => {
+                        setRenameTarget(item);
+                        setRenameValue(item.name);
+                      }}
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-xs font-bold"
                     >
-                      Jadikan Default
+                      <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Ubah</span>
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenameTarget(item);
-                      setRenameValue(item.name);
-                    }}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold"
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Ubah</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(item)}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-danger)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Hapus</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(item)}
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-xs font-bold text-[var(--vk-color-danger)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
                 </div>
               </CelMotionCard>
             ))}
@@ -533,26 +538,32 @@ export function PresetsWorkspace() {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-semibold">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-xs font-semibold">
             <input
               type="checkbox"
               checked={newAsDefault}
               onChange={(e) => setNewAsDefault(e.target.checked)}
               disabled={modalBusy}
+              className="h-4 w-4 shrink-0 accent-[var(--sk-acc)]"
             />
             <span>Tetapkan langsung sebagai preset default editor</span>
           </label>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+            <SakugaButton
+              variant="secondary"
+              className="sakuga-btn-mini"
               disabled={modalBusy}
               onClick={() => setAddOpen(false)}
-              className="min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
             >
               Batal
-            </button>
-            <SakugaButton type="submit" variant="primary" disabled={modalBusy}>
+            </SakugaButton>
+            <SakugaButton
+              type="submit"
+              variant="primary"
+              className="sakuga-btn-mini"
+              disabled={modalBusy}
+            >
               {modalBusy ? "Mengunggah..." : "Simpan Preset"}
             </SakugaButton>
           </div>
@@ -582,16 +593,21 @@ export function PresetsWorkspace() {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+            <SakugaButton
+              variant="secondary"
+              className="sakuga-btn-mini"
               disabled={modalBusy}
               onClick={() => setRenameTarget(null)}
-              className="min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
             >
               Batal
-            </button>
-            <SakugaButton type="submit" variant="primary" disabled={modalBusy}>
+            </SakugaButton>
+            <SakugaButton
+              type="submit"
+              variant="primary"
+              className="sakuga-btn-mini"
+              disabled={modalBusy}
+            >
               {modalBusy ? "Menyimpan..." : "Simpan Perubahan"}
             </SakugaButton>
           </div>
@@ -612,12 +628,12 @@ export function PresetsWorkspace() {
             yang sudah pernah dibuat tetap aman.
           </p>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               disabled={modalBusy}
               onClick={() => setDeleteTarget(null)}
-              className="min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
             >
               Batal
             </button>
@@ -625,7 +641,7 @@ export function PresetsWorkspace() {
               type="button"
               disabled={modalBusy}
               onClick={() => void handleConfirmDelete()}
-              className="min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-4 text-xs font-extrabold text-[var(--vk-color-danger-contrast)]"
+              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-4 text-xs font-extrabold text-[var(--vk-color-danger-contrast)]"
             >
               {modalBusy ? "Menghapus..." : "Hapus Preset"}
             </button>

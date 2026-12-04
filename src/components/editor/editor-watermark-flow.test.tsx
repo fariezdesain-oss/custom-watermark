@@ -64,6 +64,10 @@ describe("Image & Video Editor 3-in-1 Watermark Source integration (Task 7)", ()
 
     render(<ImageEditorWorkspace />);
 
+    const pickImgBtn = screen.getByRole("button", { name: /Pilih Gambar/i });
+    expect(pickImgBtn.parentElement?.className).toContain("items-start");
+    expect(pickImgBtn.parentElement?.className).not.toContain("items-stretch");
+
     const trigger = screen.getByRole("button", { name: /Sumber watermark/i });
     fireEvent.click(trigger);
 

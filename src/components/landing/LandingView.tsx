@@ -83,7 +83,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
             href="/"
             className="inline-flex min-h-11 items-center text-[var(--vk-color-text)] no-underline"
           >
-            <StudioLogo />
+            <StudioLogo compactOnMobile />
           </Link>
 
           <nav
@@ -104,13 +104,12 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
             </a>
           </nav>
 
-          <div className="flex items-center gap-1 sm:gap-1.5">
+          <div className="flex items-center gap-2">
             <SakugaThemeToggle size="compact" />
 
             <SakugaButton
               variant="secondary"
               compact
-              className="-mx-2"
               onClick={handleStart}
             >
               {isAuthenticated ? "Buka Editor" : "Masuk"}
@@ -138,10 +137,11 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                 video MP4 durasi penuh tanpa instalasi tambahan.
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-4">
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
                 <SakugaButton
                   id="landing-start-cta"
                   variant="primary"
+                  className="w-full sm:w-auto"
                   onClick={handleStart}
                 >
                   Mulai
@@ -149,6 +149,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
 
                 <SakugaButton
                   variant="secondary"
+                  className="w-full sm:w-auto"
                   onClick={() =>
                     router.push(isAuthenticated ? "/presets" : "/register")
                   }
@@ -268,33 +269,35 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
               </p>
 
               <div className="mb-5 grid gap-3">
-                <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
                   <span>Batas upload gambar editor</span>
-                  <strong className="cel-mono">{maxUploadMb} MB / file</strong>
+                  <strong className="cel-mono shrink-0 text-right">{maxUploadMb} MB / file</strong>
                 </div>
-                <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
                   <span>Kuota simpan privat akun</span>
-                  <strong className="cel-mono">
+                  <strong className="cel-mono shrink-0 text-right">
                     {quotaMb} MB / {MAX_PRESET_COUNT} preset
                   </strong>
                 </div>
-                <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
                   <span>Masa simpan riwayat hasil</span>
-                  <strong className="cel-mono">
+                  <strong className="cel-mono shrink-0 text-right">
                     {RESULT_RETENTION_DAYS} hari otomatis
                   </strong>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 <SakugaButton
                   variant="primary"
+                  className="w-full sm:w-auto"
                   onClick={() => router.push(startHref)}
                 >
                   {isAuthenticated ? "Buka Editor" : "Masuk ke Editor"}
                 </SakugaButton>
                 <SakugaButton
                   variant="secondary"
+                  className="w-full sm:w-auto"
                   onClick={() =>
                     router.push(isAuthenticated ? "/history" : "/register")
                   }

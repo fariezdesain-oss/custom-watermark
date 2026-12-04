@@ -257,11 +257,17 @@ describe("InteractiveWatermarkStage & WatermarkControlsPanel (T-010)", () => {
     );
 
     expect(screen.getByText("4. Proteksi Anti-AI & Forensik")).toBeTruthy();
+    const zeroRotBtn = screen.getByRole("button", { name: "0 deg" });
+    expect(zeroRotBtn.parentElement?.className).toContain("grid-cols-3");
     const maxBtn = screen.getByRole("button", { name: "Proteksi Maksimal" });
     expect(maxBtn).toBeTruthy();
     fireEvent.click(maxBtn);
     expect(onCommit).toHaveBeenCalledWith(
-      expect.objectContaining({ protectionLevel: "max", forensicEnabled: true }),
+      expect.objectContaining({
+        protectionLevel: "max",
+        forensicEnabled: true,
+        forensicResizeResistant: true,
+      }),
     );
 
     const zoneHopBtn = screen.getByRole("button", { name: "Pindah Zona" });
@@ -270,6 +276,15 @@ describe("InteractiveWatermarkStage & WatermarkControlsPanel (T-010)", () => {
       expect.objectContaining({ videoMotionMode: "zone-hop" }),
     );
 
+    const resizeToggle = document.querySelector(
+      'sakuga-toggle[name="forensicResizeResistant"]',
+    );
+    expect(resizeToggle?.getAttribute("label")).toMatch(/DCT Tahan Resize/i);
+    expect(screen.getByText("Sidik Jari Forensik DCT")).toBeTruthy();
+    expect(screen.getByText("DCT Tahan Resize (Grid Kanonik 256)")).toBeTruthy();
+    expect(
+      resizeToggle?.closest(".sakuga-toggle-compact-box"),
+    ).toBeTruthy();
     expect(screen.getByLabelText(/ID Pemilik Forensik/i)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain("\u2014");
     cleanup();

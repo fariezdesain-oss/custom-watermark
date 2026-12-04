@@ -381,13 +381,13 @@ export function HistoryWorkspace() {
             })}
           </div>
 
-          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
             <button
               type="button"
               onClick={() => setVerifyModalOpen(true)}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] sm:w-auto"
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Cek Forensik</span>
             </button>
 
@@ -524,14 +524,14 @@ export function HistoryWorkspace() {
                         </div>
                       )}
 
-                      <div className="absolute top-2 left-2 flex flex-wrap gap-1.5">
+                      <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap items-start justify-between gap-1.5">
                         <span className="cel-badge bg-[var(--vk-color-surface)]/95">
                           {item.output_format.toUpperCase()} · {modeLabel}
                         </span>
+                        <span className="cel-badge bg-[var(--vk-color-surface)]/95">
+                          Sisa {item.days_remaining} hari
+                        </span>
                       </div>
-                      <span className="cel-badge absolute top-2 right-2 bg-[var(--vk-color-surface)]/95">
-                        Sisa {item.days_remaining} hari
-                      </span>
                     </div>
 
                     <ScrollWordHeading
@@ -558,10 +558,10 @@ export function HistoryWorkspace() {
                     <div className="grid grid-cols-2 gap-2">
                       <Link
                         href={buildReuseHref(item)}
-                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] no-underline"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-text)] no-underline"
                       >
                         <SlidersHorizontal
-                          className="h-3.5 w-3.5"
+                          className="h-3.5 w-3.5 shrink-0"
                           aria-hidden="true"
                         />
                         <span>Pakai Pengaturan</span>
@@ -569,9 +569,9 @@ export function HistoryWorkspace() {
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(item)}
-                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 text-xs font-extrabold text-[var(--vk-color-danger)]"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-danger)]"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         <span>Hapus</span>
                       </button>
                     </div>

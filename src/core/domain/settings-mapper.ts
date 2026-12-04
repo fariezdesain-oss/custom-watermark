@@ -185,5 +185,6 @@ export function settingsToWatermarkConfig(
     videoMotionMode: DEFAULT_WATERMARK_CONFIG.videoMotionMode,
     forensicEnabled: DEFAULT_WATERMARK_CONFIG.forensicEnabled,
     forensicOwnerTag: DEFAULT_WATERMARK_CONFIG.forensicOwnerTag,
+    forensicResizeResistant: DEFAULT_WATERMARK_CONFIG.forensicResizeResistant,
   };
 }

@@ -31,6 +31,9 @@ describe("WatermarkSourceSelector & WatermarkFillPicker (Task 4)", () => {
 
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("menu").className).toContain(
+      "w-[min(16rem,calc(100vw-2rem))]",
+    );
 
     // WebKit/Safari blur with relatedTarget: null must not dismiss menu before click runs
     fireEvent.blur(trigger, { relatedTarget: null });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as presetClient from "@/lib/preset-client";
@@ -75,6 +75,12 @@ describe("PresetsWorkspace (T-016)", () => {
       const addButton = screen.getByText("+ Tambah Preset").closest("sakuga-button");
       expect(addButton).not.toBeNull();
       expect(addButton?.hasAttribute("disabled")).toBe(false);
+      const useInEditor = screen.getByRole("link", { name: "Pakai di Editor" });
+      expect(useInEditor.parentElement?.className).toContain("grid-cols-2");
+
+      fireEvent.click(addButton!);
+      const submitBtn = screen.getByText("Simpan Preset").closest("sakuga-button");
+      expect(submitBtn?.className).toContain("sakuga-btn-mini");
     });
   });
 });

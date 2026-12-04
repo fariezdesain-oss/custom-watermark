@@ -354,24 +354,24 @@ export function ImageEditorWorkspace({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <button
               type="button"
               onClick={() => setVerifyModalOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Cek Forensik</span>
             </button>
             <Link
               href="/editor/video"
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
             >
               Buka Editor Video
             </Link>
             <Link
               href="/settings"
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline"
+              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
             >
               Default Akun
             </Link>
@@ -495,12 +495,12 @@ export function ImageEditorWorkspace({
                 onChange={handleSourceFileChange}
               />
 
-              <div className="grid grid-cols-1 items-stretch gap-2 min-[360px]:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-2 min-[360px]:grid-cols-2">
                 <button
                   type="button"
                   disabled={isExporting || savingToAccount}
                   onClick={() => sourceInputRef.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50 sm:px-3"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50 sm:px-3"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Pilih Gambar</span>

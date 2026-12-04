@@ -59,7 +59,7 @@ const VIDEO_MOTION_OPTIONS: ReadonlyArray<{
 
 function describeProtectionLevel(level: WatermarkProtectionLevel): string {
   if (level === "max") {
-    return "Menambahkan variasi mikro posisi/rotasi/opasitas, komposit ganda + gema kontras, jaring mikro diagonal, serta sidik jari DCT untuk menyulitkan inpainting AI. Catatan: re-generasi penuh AI atau pemotongan ekstrem dapat merusak kualitas media sumber.";
+    return "Menambahkan tiling lebih rapat, jaring silang tiga nada berfrekuensi tinggi, gangguan tepi lokal di sekitar watermark, komposit 4 lapis, serta sidik jari DCT kanonik tahan resize. Catatan: re-generasi penuh AI atau pemotongan ekstrem dapat merusak kualitas media sumber.";
   }
   if (level === "anti-ai") {
     return "Mengacak mikro posisi, rotasi, dan opasitas antar blok disertai komposit ganda (overlay + normal) dan sidik jari DCT untuk menahan penghapusan otomatis.";
@@ -152,7 +152,7 @@ export function WatermarkControlsPanel({
                     onClick={() =>
                       applyAndCommit({ positionPreset: preset.key })
                     }
-                    className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-xs font-extrabold italic transition-transform ${active
+                    className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 py-1.5 text-xs font-extrabold italic leading-tight transition-transform ${active
                         ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
                         : "bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] shadow-[2px_3px_0_var(--sk-soft)]"
                       }`}
@@ -239,15 +239,15 @@ export function WatermarkControlsPanel({
             onValueInput={(rotationDeg) => applyInstant({ rotationDeg })}
             onValueChange={(rotationDeg) => applyAndCommit({ rotationDeg })}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {QUICK_ROTATIONS.map((deg) => (
               <button
                 key={deg}
                 type="button"
                 disabled={disabled}
                 onClick={() => applyAndCommit({ rotationDeg: deg })}
-                className={`cel-mono min-h-11 rounded-lg border-2 border-[var(--vk-color-border)] px-3 text-xs font-bold ${config.rotationDeg === deg
-                    ? "bg-[#1D1A4A] text-white"
+                className={`cel-mono min-h-11 rounded-lg border-2 border-[var(--vk-color-border)] px-2 py-1.5 text-center text-xs font-bold ${config.rotationDeg === deg
+                    ? "bg-[#1D1A4A] text-white shadow-[2px_2px_0_#FF5FA8]"
                     : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
                   }`}
               >
@@ -301,15 +301,17 @@ export function WatermarkControlsPanel({
                   applyAndCommit({
                     protectionLevel: opt.key,
                     forensicEnabled: isHardened ? true : config.forensicEnabled,
+                    forensicResizeResistant:
+                      opt.key === "max" ? true : config.forensicResizeResistant,
                     forensicOwnerTag:
                       isHardened && !config.forensicOwnerTag && defaultOwnerTag
                         ? normalizeForensicOwnerTag(defaultOwnerTag)
                         : config.forensicOwnerTag,
                   });
                 }}
-                className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-[11px] font-extrabold leading-tight transition-transform ${
+                className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 py-1.5 text-[11px] font-extrabold leading-tight transition-transform ${
                   active
-                    ? "bg-[#1D1A4A] text-white"
+                    ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
                     : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
                 }`}
               >
@@ -340,9 +342,9 @@ export function WatermarkControlsPanel({
                     onClick={() =>
                       applyAndCommit({ videoMotionMode: opt.key })
                     }
-                    className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 text-[11px] font-extrabold leading-tight ${
+                    className={`min-h-11 rounded-xl border-2 border-[var(--vk-color-border)] px-2 py-1.5 text-[11px] font-extrabold leading-tight ${
                       active
-                        ? "bg-[#1D1A4A] text-white"
+                        ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
                         : "bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
                     }`}
                   >
@@ -358,7 +360,7 @@ export function WatermarkControlsPanel({
           </div>
         ) : null}
 
-        <div className="grid gap-2 rounded-xl border-2 border-[var(--vk-color-border)]/25 bg-[var(--vk-color-surface-alt)] p-3">
+        <div className="grid gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)]/25 bg-[var(--vk-color-surface-alt)] p-3">
           <SakugaToggle
             compact
             name="forensicEnabled"
@@ -376,7 +378,21 @@ export function WatermarkControlsPanel({
             }
           />
           {config.forensicEnabled || config.protectionLevel !== "standard" ? (
-            <label className="grid gap-1 text-xs font-bold text-[var(--vk-color-text)]">
+            <>
+              <SakugaToggle
+                compact
+                name="forensicResizeResistant"
+                checked={
+                  config.forensicResizeResistant ||
+                  config.protectionLevel === "max"
+                }
+                disabled={disabled || config.protectionLevel === "max"}
+                label="DCT Tahan Resize (Grid Kanonik 256)"
+                onChange={(checked) =>
+                  applyAndCommit({ forensicResizeResistant: checked })
+                }
+              />
+              <label className="grid gap-1 text-xs font-bold text-[var(--vk-color-text)]">
               <span>ID Pemilik Forensik (maks 8 karakter A-Z, 0-9, -, _)</span>
               <input
                 type="text"
@@ -402,6 +418,7 @@ export function WatermarkControlsPanel({
                 className="cel-mono min-h-11 rounded-lg border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)]"
               />
             </label>
+            </>
           ) : null}
         </div>
       </div>

@@ -234,6 +234,9 @@ export function ForensicVerifyModal({
                   </dt>
                   <dd className="mt-0.5 font-extrabold text-[var(--vk-color-text)]">
                     {formatProtectionLabel(scanOutput.result.protectionLevel)}
+                    {scanOutput.result.resizeResistant
+                      ? " · Tahan Resize (Kanonik)"
+                      : ""}
                   </dd>
                 </div>
                 <div className="rounded-lg border border-[var(--vk-color-border)]/25 bg-[var(--vk-color-surface-alt)] p-2">

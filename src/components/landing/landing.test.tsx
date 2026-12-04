@@ -25,6 +25,10 @@ describe("LandingView page (T-006)", () => {
     expect(html).toContain("Watermark");
     expect(html).not.toContain("KIRA STUDIO");
     expect(html).not.toContain("bg-[#262259]");
+    expect(html).not.toContain("-mx-2");
+    expect(html).toContain("h-9 w-9 sm:h-10 sm:w-10");
+    expect(html).toContain("Batas upload gambar editor");
+    expect(html).toContain("flex items-center justify-between gap-3 rounded-xl");
   });
 
   it("switches primary navigation links to /editor and workspace pages when authenticated", () => {

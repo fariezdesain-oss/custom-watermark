@@ -212,7 +212,7 @@ export function WatermarkSourceSelector({
           id={menuId}
           role="menu"
           aria-label="Pilihan jenis watermark"
-          className="cel-card absolute top-[calc(100%+6px)] right-0 z-30 grid w-64 max-w-[calc(100vw-2rem)] gap-1.5 p-2"
+          className="cel-card absolute top-[calc(100%+6px)] left-0 min-[360px]:left-auto min-[360px]:right-0 z-30 grid w-[min(16rem,calc(100vw-2rem))] gap-1.5 p-2"
         >
           {MENU_ITEMS.map((item, idx) => {
             const { Icon } = item;

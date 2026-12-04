@@ -577,25 +577,25 @@ export function InteractiveWatermarkStage({
                   <svg
                     aria-hidden="true"
                     data-anti-ai-grid="true"
-                    className="pointer-events-none absolute inset-0 h-full w-full opacity-20"
+                    className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
                   >
                     <defs>
                       <pattern
                         id="anti-ai-micro-grid"
-                        width="32"
-                        height="32"
+                        width="18"
+                        height="18"
                         patternUnits="userSpaceOnUse"
                       >
                         <path
-                          d="M 0 32 L 32 0 M -8 8 L 8 -8 M 24 40 L 40 24"
-                          stroke="#8F8DF7"
-                          strokeWidth="1"
+                          d="M 0 18 L 18 0 M -4 4 L 4 -4 M 14 22 L 22 14"
+                          stroke="#FF5FA8"
+                          strokeWidth="0.9"
                         />
                         <path
-                          d="M 0 0 L 32 32 M -8 24 L 8 40 M 24 -8 L 40 8"
+                          d="M 0 0 L 18 18 M -4 14 L 4 22 M 14 -4 L 22 4"
                           stroke="#1D1A4A"
-                          strokeWidth="0.8"
-                          strokeOpacity="0.65"
+                          strokeWidth="0.9"
+                          strokeOpacity="0.7"
                         />
                       </pattern>
                     </defs>

@@ -302,10 +302,25 @@ describe("CanvasWatermarkEngine (T-009)", () => {
       {
         ...DEFAULT_WATERMARK_CONFIG,
         forensicEnabled: true,
+        forensicResizeResistant: true,
         forensicOwnerTag: "STUDIO-ALPHA",
       },
       forensicDeps,
     );
     expect(putImageDataSpy).toHaveBeenCalledTimes(1);
+    const updatedImageData = putImageDataSpy.mock.calls[0]?.[0] as ImageData;
+    const { extractForensicWatermark } = await import(
+      "@/core/watermark/forensic-dct"
+    );
+    const extracted = extractForensicWatermark(
+      updatedImageData.data,
+      updatedImageData.width,
+      updatedImageData.height,
+    );
+    expect(extracted.detected).toBe(true);
+    if (extracted.detected) {
+      expect(extracted.resizeResistant).toBe(true);
+      expect(extracted.ownerTag).toBe("STUDIO-A");
+    }
   });
 });

@@ -554,18 +554,18 @@ export function VideoEditorWorkspace({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <button
               type="button"
               onClick={() => setVerifyModalOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)]"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Cek Forensik</span>
             </button>
             <Link
               href="/editor"
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
             >
               Kembali ke Editor Gambar
             </Link>
@@ -673,40 +673,38 @@ export function VideoEditorWorkspace({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
                 <button
                   type="button"
                   disabled={!isRendering}
                   onClick={handleCancelRender}
-                  className="order-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3.5 text-center text-xs font-extrabold text-[var(--vk-color-danger)] disabled:opacity-45 sm:order-none sm:w-auto"
+                  className="order-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-danger)] disabled:opacity-45 sm:order-1"
                 >
                   Batalkan Proses
                 </button>
 
-                <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-                  <button
-                    type="button"
-                    disabled={!renderedVideoBlob}
-                    onClick={handleDownloadMp4}
-                    className="order-1 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-4 text-center text-xs font-extrabold text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-45 sm:order-none sm:w-auto"
-                  >
-                    Download MP4
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!renderedVideoBlob || savingToAccount || isRendering}
-                    onClick={handleSaveVideoToAccount}
-                    className="order-2 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 text-center text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-transform hover:-translate-y-0.5 disabled:opacity-45 disabled:hover:translate-y-0 sm:order-none sm:w-auto"
-                  >
-                    {savingToAccount ? "Menyimpan..." : "Simpan ke Akun"}
-                  </button>
-                  <Link
-                    href="/history"
-                    className="order-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 text-center text-xs font-bold text-[var(--vk-color-text)] no-underline sm:order-none sm:w-auto"
-                  >
-                    Lihat Riwayat
-                  </Link>
-                </div>
+                <button
+                  type="button"
+                  disabled={!renderedVideoBlob}
+                  onClick={handleDownloadMp4}
+                  className="order-1 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-45 sm:order-2"
+                >
+                  Download MP4
+                </button>
+                <button
+                  type="button"
+                  disabled={!renderedVideoBlob || savingToAccount || isRendering}
+                  onClick={handleSaveVideoToAccount}
+                  className="order-2 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-transform hover:-translate-y-0.5 disabled:opacity-45 disabled:hover:translate-y-0 sm:order-3"
+                >
+                  {savingToAccount ? "Menyimpan..." : "Simpan ke Akun"}
+                </button>
+                <Link
+                  href="/history"
+                  className="order-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline sm:order-4"
+                >
+                  Lihat Riwayat
+                </Link>
               </div>
             </CelMotionCard>
 
@@ -772,12 +770,12 @@ export function VideoEditorWorkspace({
                 onChange={onVideoInputChange}
               />
 
-              <div className="grid grid-cols-1 items-stretch gap-2 min-[360px]:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-2 min-[360px]:grid-cols-2">
                 <button
                   type="button"
                   disabled={isRendering || savingToAccount}
                   onClick={() => videoInputRef.current?.click()}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50 sm:px-3"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50 sm:px-3"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Pilih Video</span>

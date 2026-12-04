@@ -51,7 +51,7 @@ export function StudioTopbar({
 
         <nav
           aria-label="Navigasi utama"
-          className="hidden items-center gap-1.5 md:flex"
+          className="hidden items-center gap-1.5 lg:flex"
         >
           {navItems.map((item) => {
             const active =
@@ -62,7 +62,7 @@ export function StudioTopbar({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`inline-flex min-h-11 items-center rounded-xl border-2 px-3 py-1.5 text-sm font-bold no-underline transition-colors ${active
+                className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-xl border-2 px-3 py-1.5 text-sm font-bold no-underline transition-colors ${active
                     ? "border-[var(--vk-color-border)] bg-[var(--vk-color-accent)] text-[var(--vk-color-primary-contrast)] shadow-[2px_3px_0_var(--sk-soft)]"
                     : "border-transparent text-[var(--vk-color-muted)] hover:border-[var(--vk-color-border)] hover:bg-[var(--vk-color-surface-alt)] hover:text-[var(--vk-color-text)]"
                   }`}
@@ -93,7 +93,7 @@ export function StudioTopbar({
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)] md:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)] lg:hidden"
           >
             {mobileOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
@@ -105,7 +105,7 @@ export function StudioTopbar({
       </div>
 
       {mobileOpen ? (
-        <div className="border-t-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 py-3 md:hidden">
+        <div className="border-t-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 py-3 lg:hidden">
           <nav
             aria-label="Navigasi seluler"
             className="flex flex-col gap-1.5"

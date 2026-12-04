@@ -446,6 +446,8 @@ export async function renderWatermarkedImage(
         {
           ownerTag: config.forensicOwnerTag || "WATERMARK-STUDIO",
           protectionLevel: config.protectionLevel,
+          resizeResistant:
+            config.forensicResizeResistant || config.protectionLevel === "max",
         },
       );
       if (embedded) {

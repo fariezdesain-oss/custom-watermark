@@ -34,6 +34,7 @@
   "32": "InteractiveWatermarkStage.tsx",
   "33": "ExceptionInfo",
   "34": "settings-service.test.ts",
+  "35": "ExceptionInfo",
   "36": "PresetsWorkspace.tsx",
   "37": "schema.ts",
   "38": "WatermarkControlsPanel.tsx",
@@ -46,12 +47,14 @@
   "45": "sakuga.d.ts",
   "46": "callRuntimeCallbacks",
   "47": "WatermarkSourceSelector.tsx",
+  "48": "WatermarkSourceControls.tsx",
   "49": "UTF8ToString",
   "50": "AGENTS.md - Panduan Agen & Developer",
   "51": "ADR-001: Arsitektur Hybrid Client-Side, Neon Postgres + Drizzle + Better Auth, Wajib Login & Sakuga VFX",
   "52": "emscripten_realloc_buffer",
   "53": "getEnvStrings",
   "54": "custom-watermark",
+  "55": "getEnvStrings",
   "56": "manifest.ts",
   "57": "eslint.config.mjs",
   "58": "GLOSSARY.md",
@@ -63,5 +66,6 @@
   "64": "neon.ts",
   "65": "playwright.config.ts",
   "66": "watermark-studio.spec.ts",
-  "67": "vitest.config.mts"
+  "67": "vitest.config.mts",
+  "68": "vitest.config.mts"
 }

@@ -185,11 +185,23 @@ describe("InteractiveWatermarkStage & WatermarkControlsPanel (T-010)", () => {
 
     expect(section.getAttribute("data-sticky-follow")).toBe("off");
     expect(section.className).not.toContain("max-lg:sticky");
-    expect(
-      screen.getByRole("button", {
-        name: /Sematkan kanvas agar mengikuti layar saat scroll/i,
-      }).getAttribute("aria-pressed"),
-    ).toBe("false");
+    const offToggleBtn = screen.getByRole("button", {
+      name: /Sematkan kanvas agar mengikuti layar saat scroll/i,
+    });
+    expect(offToggleBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(offToggleBtn.className).toContain("min-h-11");
+    expect(offToggleBtn.className).toContain("px-1.5");
+    expect(offToggleBtn.className).toContain("min-[360px]:px-2");
+
+    const resetBtn = screen.getByRole("button", { name: "Reset Posisi" });
+    expect(resetBtn.className).toContain("min-h-11");
+    expect(resetBtn.className).toContain("px-1.5");
+    expect(resetBtn.className).toContain("min-[360px]:px-2");
+
+    const toolbarCard = offToggleBtn.closest("div.rounded-2xl");
+    expect(toolbarCard?.className).toContain("px-2");
+    expect(toolbarCard?.className).toContain("min-[360px]:px-3");
+    expect(toolbarCard?.className).toContain("sm:px-4");
     cleanup();
   });
 

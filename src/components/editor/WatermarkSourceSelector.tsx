@@ -161,7 +161,7 @@ export function WatermarkSourceSelector({
       ref={rootRef}
       onKeyDown={handleContainerKeyDown}
       onBlur={handleContainerBlur}
-      className="relative grid gap-1.5"
+      className="relative grid w-full min-w-0 grid-cols-1 gap-1.5"
     >
       <button
         ref={triggerRef}
@@ -172,7 +172,7 @@ export function WatermarkSourceSelector({
         aria-expanded={menuOpen}
         aria-controls={menuId}
         onClick={() => setMenuOpen((prev) => !prev)}
-        className="cel-press-btn relative inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 text-xs font-extrabold text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50"
+        className="cel-press-btn relative inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-1.5 py-1.5 text-center text-[11px] font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-50 min-[390px]:px-2 min-[390px]:text-xs sm:gap-1.5 sm:px-3"
       >
         {activeKind === "text" ? (
           <Type className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -181,7 +181,7 @@ export function WatermarkSourceSelector({
         ) : (
           <ImageUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         )}
-        <span className="truncate">{triggerText}</span>
+        <span className="min-w-0">{triggerText}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 transition-transform ${
             menuOpen ? "rotate-180" : ""
@@ -196,7 +196,7 @@ export function WatermarkSourceSelector({
           disabled={disabled}
           onClick={onEditActiveGenerated}
           title={activeName}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-bold text-[var(--vk-color-text)] hover:bg-[var(--vk-color-surface-alt)] disabled:opacity-50"
+          className="inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] hover:bg-[var(--vk-color-surface-alt)] disabled:opacity-50"
         >
           <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>

@@ -354,8 +354,8 @@ export function InteractiveWatermarkStage({
         }`}
       >
         <div
-          className={`flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2 shadow-[5px_6px_0_var(--sk-soft)] sm:px-4 sm:py-2.5 ${
-            isMobileCompactStuck ? "max-lg:gap-1.5 max-lg:px-2.5 max-lg:py-1.5" : ""
+          className={`flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2 py-2 shadow-[5px_6px_0_var(--sk-soft)] min-[360px]:px-3 sm:gap-2.5 sm:px-4 sm:py-2.5 ${
+            isMobileCompactStuck ? "max-lg:gap-1.5 max-lg:py-1.5" : ""
           }`}
         >
           <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
@@ -392,34 +392,34 @@ export function InteractiveWatermarkStage({
             )}
           </div>
 
-          <div className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:justify-end sm:gap-2">
-            <div className="flex items-center gap-1 sm:gap-1.5">
+          <div className="flex w-full flex-wrap items-center justify-between gap-0.5 min-[360px]:gap-1.5 sm:w-auto sm:justify-end sm:gap-2">
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
               <button
                 type="button"
                 onClick={() => onZoomChange(Math.max(50, zoomPercent - 15))}
                 aria-label="Perkecil pratinjau"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)] transition-colors hover:bg-[var(--vk-color-surface)] active:translate-y-px motion-reduce:active:translate-y-0"
               >
                 <ZoomOut className="h-4 w-4" aria-hidden="true" />
               </button>
-              <span className="cel-mono min-w-9 text-center text-xs font-bold sm:min-w-11">
+              <span className="cel-mono min-w-7 text-center text-xs font-bold min-[360px]:min-w-8 sm:min-w-11">
                 {zoomPercent}%
               </span>
               <button
                 type="button"
                 onClick={() => onZoomChange(Math.min(180, zoomPercent + 15))}
                 aria-label="Perbesar pratinjau"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] text-[var(--vk-color-text)] transition-colors hover:bg-[var(--vk-color-surface)] active:translate-y-px motion-reduce:active:translate-y-0"
               >
                 <ZoomIn className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-0.5 min-[360px]:gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={resetPosition}
                 aria-label="Reset Posisi"
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2.5 text-xs font-bold text-[var(--vk-color-text)] sm:px-3"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-1.5 text-xs font-bold text-[var(--vk-color-text)] transition-colors hover:bg-[var(--vk-color-surface-alt)] active:translate-y-px motion-reduce:active:translate-y-0 min-[360px]:px-2 sm:gap-1.5 sm:px-3"
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
@@ -440,10 +440,10 @@ export function InteractiveWatermarkStage({
                     ? "Pratinjau mengikuti layar (klik untuk lepas)"
                     : "Pratinjau statis (klik untuk ikuti layar)"
                 }
-                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] px-2.5 text-xs font-bold transition-colors sm:px-3 ${
+                className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] px-1.5 text-xs font-bold transition-colors active:translate-y-px motion-reduce:active:translate-y-0 min-[360px]:px-2 sm:gap-1.5 sm:px-3 ${
                   isStickyFollow
-                    ? "bg-[var(--vk-color-accent)] text-[var(--vk-color-primary-contrast)] shadow-[2px_2px_0_var(--vk-color-border)]"
-                    : "bg-[var(--vk-color-surface)] text-[var(--vk-color-muted)]"
+                    ? "bg-[var(--vk-color-accent)] text-[var(--vk-color-primary-contrast)] shadow-[2px_2px_0_var(--vk-color-border)] hover:brightness-95"
+                    : "bg-[var(--vk-color-surface)] text-[var(--vk-color-muted)] hover:bg-[var(--vk-color-surface-alt)]"
                 }`}
               >
                 {isStickyFollow ? (

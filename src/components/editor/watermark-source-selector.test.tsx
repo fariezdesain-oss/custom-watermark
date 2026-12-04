@@ -28,6 +28,10 @@ describe("WatermarkSourceSelector & WatermarkFillPicker (Task 4)", () => {
 
     const trigger = screen.getByRole("button", { name: /Sumber watermark/i });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.parentElement?.className).toContain("min-w-0");
+    expect(trigger.parentElement?.className).toContain("grid-cols-1");
+    expect(trigger.className).toContain("min-w-0");
+    expect(trigger.className).toContain("w-full");
 
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");

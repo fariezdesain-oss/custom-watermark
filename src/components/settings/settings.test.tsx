@@ -90,7 +90,8 @@ describe("SettingsWorkspace (/settings) T-019", () => {
     render(<SettingsWorkspace initialSnapshot={INITIAL_SNAPSHOT} />);
 
     expect(screen.getByText("Rina Studio Foto")).toBeTruthy();
-    expect(screen.getByText("20.0 / 250 MB")).toBeTruthy();
+    expect(screen.queryByText(/Kuota Penyimpanan/i)).toBeNull();
+    expect(screen.queryByText(/250 MB/i)).toBeNull();
     expect(screen.getByText("3 / 20 preset")).toBeTruthy();
     expect(
       screen.queryByText(/Otomatis simpan ke Akun/i),

@@ -25,6 +25,7 @@ describe("VideoEditorWorkspace (T-013)", () => {
     expect(html).toContain("<sakuga-slider");
     expect(html).toContain("<sakuga-button");
     expect(html).not.toContain("Simpan ke Akun");
+    expect(html).not.toContain("Kuota:");
     expect(html).not.toContain("Riwayat");
     expect(html).not.toContain("/history");
     expect(html).not.toContain("Mode Tamu");

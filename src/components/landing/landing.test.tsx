@@ -28,6 +28,12 @@ describe("LandingView page (T-006)", () => {
     expect(html).not.toContain("-mx-2");
     expect(html).toContain("h-9 w-9 sm:h-10 sm:w-10");
     expect(html).toContain("Batas upload gambar editor");
+    expect(html).toContain("Koleksi preset watermark akun");
+    expect(html).toContain("by Fariez Desain");
+    expect(html).not.toContain("Efek Tombol Sakuga VFX");
+    expect(html).not.toContain("riwayat hasil");
+    expect(html).not.toContain("Kuota");
+    expect(html).not.toContain("250 MB");
     expect(html).toContain("flex items-center justify-between gap-3 rounded-xl");
   });
 

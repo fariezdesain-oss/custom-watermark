@@ -131,7 +131,7 @@ export function LoginForm({
   return (
     <AuthPageShell
       asideHeading="Mengapa wajib masuk akun?"
-      asideSummary="Semua preset logo watermark, pengaturan posisi default, dan riwayat hasil disimpan terisolasi per akun sehingga tidak bercampur dengan pengguna lain."
+      asideSummary="Semua preset logo watermark dan pengaturan posisi default disimpan terisolasi per akun sehingga tidak bercampur dengan pengguna lain."
       asideCtaHref={`/register?next=${encodeURIComponent(nextPath)}`}
       asideCtaLabel="Buat Akun Gratis Sekarang"
     >
@@ -144,7 +144,7 @@ export function LoginForm({
       </ScrollWordHeading>
       <p className="mt-2 text-sm text-[var(--vk-color-muted)]">
         Gunakan akun Anda untuk membuka editor watermark gambar dan video,
-        preset tersimpan, serta riwayat hasil.
+        serta mengelola koleksi preset tersimpan.
       </p>
 
       <div className="mt-5 grid gap-4">

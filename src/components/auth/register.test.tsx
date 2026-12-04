@@ -19,7 +19,9 @@ describe("RegisterForm component (T-008)", () => {
     expect(html).toContain("Buat Akun &amp; Buka Editor");
     expect(html).toContain("<sakuga-button");
     expect(html).toContain("Maks 20 preset");
-    expect(html).toContain("250 MB / akun");
+    expect(html).toContain("100% lokal di browser");
+    expect(html).not.toContain("Kuota Penyimpanan Privat");
+    expect(html).not.toContain("250 MB");
     expect(html).not.toContain("Masa Simpan Riwayat Hasil");
     expect(html).toContain('href="/login?next=%2Feditor"');
     expect(html).not.toContain("Mode Tamu");

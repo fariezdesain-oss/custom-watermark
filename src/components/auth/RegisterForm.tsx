@@ -13,7 +13,6 @@ import {
 import {
   MAX_IMAGE_UPLOAD_BYTES,
   MAX_PRESET_COUNT,
-  USER_STORAGE_QUOTA_BYTES,
 } from "@/core/constants";
 import { authClient } from "@/server/auth/auth-client";
 import { AuthPageShell } from "./AuthPageShell";
@@ -65,7 +64,6 @@ export function RegisterForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  const quotaMb = Math.round(USER_STORAGE_QUOTA_BYTES / (1024 * 1024));
   const uploadMb = Math.round(MAX_IMAGE_UPLOAD_BYTES / (1024 * 1024));
 
   const handleRegister = async (event: FormEvent<HTMLFormElement>) => {
@@ -161,12 +159,12 @@ export function RegisterForm({
         <strong className="cel-mono">Maks {MAX_PRESET_COUNT} preset</strong>
       </div>
       <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
-        <span>Kuota Penyimpanan Privat</span>
-        <strong className="cel-mono">{quotaMb} MB / akun</strong>
-      </div>
-      <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
         <span>Upload Gambar Editor</span>
         <strong className="cel-mono">Hingga {uploadMb} MB</strong>
+      </div>
+      <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
+        <span>Privasi Media Sumber</span>
+        <strong className="cel-mono">100% lokal di browser</strong>
       </div>
     </div>
   );

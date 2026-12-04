@@ -62,10 +62,6 @@ export interface SettingsWorkspaceProps {
   initialSnapshot?: ClientSettingsSnapshot | null;
 }
 
-function formatBytesMb(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)}`;
-}
-
 /**
  * Interactive Account & Default Watermark Settings page rendered at `/settings`.
  */
@@ -267,10 +263,6 @@ export function SettingsWorkspace({
     setFormState((prev) => ({ ...prev, theme: next }));
   };
 
-  const quotaTotalMb = Math.round(
-    usage.storage_quota_bytes / (1024 * 1024),
-  );
-
   return (
     <div className="flex min-h-screen flex-col">
       <StudioTopbar theme={theme} onToggleTheme={handleTopbarToggle} />
@@ -308,7 +300,7 @@ export function SettingsWorkspace({
             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             <div data-state="loading" role="status">
               <strong>Menyinkronkan pengaturan:</strong> Memuat profil akun,
-              kuota penyimpanan, dan preferensi watermark default.
+              koleksi preset, dan preferensi watermark default.
             </div>
           </CelMotionCard>
         ) : null}
@@ -349,7 +341,7 @@ export function SettingsWorkspace({
             <CelMotionCard
               as="section"
               immediate
-              ariaLabel="Profil dan kuota akun"
+              ariaLabel="Profil dan preset akun"
               className="grid gap-4 p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -370,23 +362,13 @@ export function SettingsWorkspace({
                 </span>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3">
-                  <span className="text-xs font-semibold text-[var(--vk-color-muted)]">
-                    Kuota Penyimpanan
-                  </span>
-                  <p className="cel-mono mt-1 text-sm font-extrabold">
-                    {formatBytesMb(usage.used_bytes)} / {quotaTotalMb} MB
-                  </p>
-                </div>
-                <div className="rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3">
-                  <span className="text-xs font-semibold text-[var(--vk-color-muted)]">
-                    Preset Tersimpan
-                  </span>
-                  <p className="cel-mono mt-1 text-sm font-extrabold">
-                    {usage.preset_count} / {usage.max_presets} preset
-                  </p>
-                </div>
+              <div className="rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3">
+                <span className="text-xs font-semibold text-[var(--vk-color-muted)]">
+                  Preset Tersimpan
+                </span>
+                <p className="cel-mono mt-1 text-sm font-extrabold">
+                  {usage.preset_count} / {usage.max_presets} preset
+                </p>
               </div>
             </CelMotionCard>
 

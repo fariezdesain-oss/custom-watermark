@@ -14,7 +14,7 @@ import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { HeroMotionGraphCard } from "./HeroMotionGraphCard";
 import { SakugaButton } from "@/components/sakuga/SakugaButton";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
-import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
+import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT } from "@/core/constants";
 
 export interface LandingViewProps {
   isAuthenticated: boolean;
@@ -68,7 +68,6 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
   const router = useRouter();
 
   const maxUploadMb = Math.round(MAX_IMAGE_UPLOAD_BYTES / (1024 * 1024));
-  const quotaMb = Math.round(USER_STORAGE_QUOTA_BYTES / (1024 * 1024));
   const startHref = isAuthenticated ? "/editor" : "/login";
 
   const handleStart = () => {
@@ -185,8 +184,8 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                   Alur kerja empat langkah yang ringkas
                 </ScrollWordHeading>
                 <p className="mt-1.5 max-w-[65ch] text-sm text-[var(--vk-color-muted)]">
-                  Masuk ke akun Anda untuk membuka editor gambar dan video,
-                  menyimpan preset logo, serta mengakses riwayat hasil.
+                  Masuk ke akun Anda untuk membuka editor gambar dan video serta
+                  mengelola koleksi preset watermark pribadi.
                 </p>
               </div>
               <SakugaButton
@@ -263,9 +262,9 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                 Gratis 100% tanpa watermark iklan
               </ScrollWordHeading>
               <p className="mt-2 mb-5 text-sm text-[var(--vk-color-muted)]">
-                Setiap akun mendapatkan ruang penyimpanan privat terisolasi
-                untuk koleksi preset watermark dengan batas kuota yang
-                transparan.
+                Setiap akun memiliki ruang preset pribadi untuk menyimpan
+                watermark custom dan pengaturan default kanvas, sementara seluruh
+                pemrosesan berjalan lokal langsung di perangkat Anda.
               </p>
 
               <div className="mb-5 grid gap-3">
@@ -274,10 +273,14 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                   <strong className="cel-mono shrink-0 text-right">{maxUploadMb} MB / file</strong>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
-                  <span>Kuota simpan preset akun</span>
+                  <span>Koleksi preset watermark akun</span>
                   <strong className="cel-mono shrink-0 text-right">
-                    {quotaMb} MB / {MAX_PRESET_COUNT} preset
+                    Maks {MAX_PRESET_COUNT} preset
                   </strong>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
+                  <span>Privasi media sumber</span>
+                  <strong className="cel-mono shrink-0 text-right">100% lokal di browser</strong>
                 </div>
               </div>
 
@@ -307,7 +310,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
       <footer className="border-t-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] py-5 text-sm text-[var(--vk-color-muted)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <span>
-            Watermark Studio · Efek Tombol Sakuga VFX · Client-Side &amp; PWA
+            Watermark Studio · by Fariez Desain
           </span>
           <div className="flex items-center gap-4">
             <Link

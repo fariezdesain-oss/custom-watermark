@@ -32,7 +32,6 @@ import {
 } from "@/core/domain/watermark-config";
 import { renderWatermarkedImage } from "@/core/media/canvas-engine";
 import { readImageBlobDimensions } from "@/lib/media-dimensions";
-import type { ClientQuotaUsage } from "@/lib/preset-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import { ForensicVerifyModal } from "./ForensicVerifyModal";
@@ -48,7 +47,6 @@ export interface ImageEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
   accountDefaultConfig?: WatermarkConfig;
   initialPresetId?: string | null;
-  quotaSummaryLabel?: string;
   defaultOwnerTag?: string;
 }
 
@@ -68,7 +66,6 @@ export function ImageEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   accountDefaultConfig,
   initialPresetId = null,
-  quotaSummaryLabel = "Kuota: 0 / 250 MB",
   defaultOwnerTag = "",
 }: ImageEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
@@ -88,7 +85,6 @@ export function ImageEditorWorkspace({
   const [stickyFollow, setStickyFollow] = useState(true);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [mediaPreview, setMediaPreview] = useState<StageMediaSource | null>(null);
-  const [quotaLabel, setQuotaLabel] = useState(quotaSummaryLabel);
 
   const [statusState, setStatusState] = useState<
     "empty" | "ready" | "loading" | "success" | "error"
@@ -157,12 +153,6 @@ export function ImageEditorWorkspace({
       setStatusState("error");
       setStatusMessage("Gambar gagal dibaca browser. Pastikan file tidak rusak.");
     }
-  }, []);
-
-  const handleQuotaLoaded = useCallback((usage: ClientQuotaUsage) => {
-    const usedMb = (usage.used_bytes / (1024 * 1024)).toFixed(1);
-    const totalMb = Math.round(usage.storage_quota_bytes / (1024 * 1024));
-    setQuotaLabel(`Kuota: ${usedMb} / ${totalMb} MB`);
   }, []);
 
   const handleSourceFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -241,14 +231,6 @@ export function ImageEditorWorkspace({
       <StudioTopbar
         theme={theme}
         onToggleTheme={toggleLightDark}
-        rightSlot={
-          <Link
-            href="/presets"
-            className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
-          >
-            <span className="cel-mono">{quotaLabel}</span>
-          </Link>
-        }
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
@@ -435,7 +417,6 @@ export function ImageEditorWorkspace({
                 allowAutoApply={!wm.watermarkBlob}
                 onApplyPreset={wm.handleSelectPreset}
                 onPresetCreated={(created) => wm.markPresetActivated(created.id)}
-                onQuotaLoaded={handleQuotaLoaded}
                 onError={(msg) => {
                   setStatusState("error");
                   setStatusMessage(msg);

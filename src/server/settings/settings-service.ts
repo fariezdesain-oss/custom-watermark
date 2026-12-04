@@ -212,7 +212,7 @@ function deriveDefaultOwnerTag(
 }
 
 /**
- * Resolves initial editor config, preset id, auto-save flag, owner tag, and quota label from URL params and account defaults.
+ * Resolves initial editor config, preset id, and owner tag from URL params and account defaults.
  */
 export async function resolveEditorBootstrap(
   sessionUser: AuthenticatedSession["user"],
@@ -222,7 +222,6 @@ export async function resolveEditorBootstrap(
   initialConfig?: WatermarkConfig;
   accountDefaultConfig?: WatermarkConfig;
   initialPresetId: string | null;
-  quotaSummaryLabel?: string;
   defaultOwnerTag: string;
 }> {
   const queryConfig = parseWatermarkConfigParam(searchParams.config);
@@ -233,7 +232,6 @@ export async function resolveEditorBootstrap(
   let initialConfig: WatermarkConfig | undefined = queryConfig;
   let accountDefaultConfig: WatermarkConfig | undefined;
   let initialPresetId: string | null = queryPresetId;
-  let quotaSummaryLabel: string | undefined;
 
   try {
     const snapshot = await loadAccountSettingsSnapshot(sessionUser, dbClient);
@@ -244,9 +242,6 @@ export async function resolveEditorBootstrap(
     if (!initialPresetId && snapshot.settings.default_watermark_id) {
       initialPresetId = snapshot.settings.default_watermark_id;
     }
-    const usedMb = (snapshot.usage.used_bytes / (1024 * 1024)).toFixed(1);
-    const maxMb = Math.round(snapshot.usage.storage_quota_bytes / (1024 * 1024));
-    quotaSummaryLabel = `Kuota: ${usedMb} / ${maxMb} MB`;
   } catch {
     // Fallback cleanly when database connection is absent during isolated tests.
   }
@@ -255,7 +250,6 @@ export async function resolveEditorBootstrap(
     initialConfig,
     accountDefaultConfig,
     initialPresetId,
-    quotaSummaryLabel,
     defaultOwnerTag,
   };
 }

@@ -18,11 +18,13 @@ describe("LoginForm component (T-007)", () => {
     expect(html).toContain("Masuk ke Watermark Studio");
     expect(html).toContain("Masuk dengan Google");
     expect(html).toContain("Masuk ke Editor");
+    expect(html).toContain("by Fariez Desain");
     expect(html).toContain("<sakuga-button");
     expect(html).toContain('href="/register?next=%2Feditor"');
     expect(html).toContain("Silakan masuk terlebih dahulu sebelum membuka /editor");
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("guest=1");
+    expect(html).not.toContain("riwayat");
     expect(html).not.toContain("\u2014");
 
     const disabledOAuthHtml = renderToStaticMarkup(

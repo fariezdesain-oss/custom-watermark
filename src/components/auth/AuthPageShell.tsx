@@ -96,8 +96,8 @@ export function AuthPageShell({
                     aria-hidden="true"
                   />
                   <span>
-                    Kuota penyimpanan privat 250 MB dengan unduhan ulang signed
-                    URL selama 30 hari.
+                    Pengaturan default kanvas (posisi, ukuran, rotasi, opacity)
+                    tersinkronisasi otomatis pada akun Anda.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -126,8 +126,7 @@ export function AuthPageShell({
       <footer className="border-t-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] py-5 text-sm text-[var(--vk-color-muted)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
           <span>
-            Watermark Studio · Efek Tombol Sakuga VFX · Better Auth &amp; Neon
-            PostgreSQL
+            Watermark Studio · by Fariez Desain
           </span>
           <Link
             href="/"

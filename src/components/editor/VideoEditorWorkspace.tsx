@@ -37,7 +37,6 @@ import {
   getSharedVideoEngine,
   validateSourceVideoFile,
 } from "@/core/media/ffmpeg-engine";
-import type { ClientQuotaUsage } from "@/lib/preset-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import { ForensicVerifyModal } from "./ForensicVerifyModal";
@@ -53,7 +52,6 @@ export interface VideoEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
   accountDefaultConfig?: WatermarkConfig;
   initialPresetId?: string | null;
-  quotaSummaryLabel?: string;
   defaultOwnerTag?: string;
 }
 
@@ -99,7 +97,6 @@ export function VideoEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
   accountDefaultConfig,
   initialPresetId = null,
-  quotaSummaryLabel = "Kuota: 0 / 250 MB",
   defaultOwnerTag = "",
 }: VideoEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
@@ -133,7 +130,6 @@ export function VideoEditorWorkspace({
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [durationSec, setDurationSec] = useState(0);
   const [mediaPreview, setMediaPreview] = useState<StageMediaSource | null>(null);
-  const [quotaLabel, setQuotaLabel] = useState(quotaSummaryLabel);
 
   const [advisoryWarnings, setAdvisoryWarnings] = useState<string[]>([]);
   const [progressPercent, setProgressPercent] = useState(0);
@@ -248,12 +244,6 @@ export function VideoEditorWorkspace({
     },
     [invalidateRenderedVideo],
   );
-
-  const handleQuotaLoaded = useCallback((usage: ClientQuotaUsage) => {
-    const usedMb = (usage.used_bytes / (1024 * 1024)).toFixed(1);
-    const totalMb = Math.round(usage.storage_quota_bytes / (1024 * 1024));
-    setQuotaLabel(`Kuota: ${usedMb} / ${totalMb} MB`);
-  }, []);
 
   const finalizeCompletedRender = useCallback(async () => {
     const pending = pendingRenderRef.current;
@@ -415,14 +405,6 @@ export function VideoEditorWorkspace({
       <StudioTopbar
         theme={theme}
         onToggleTheme={toggleLightDark}
-        rightSlot={
-          <Link
-            href="/presets"
-            className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
-          >
-            <span className="cel-mono">{quotaLabel}</span>
-          </Link>
-        }
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
@@ -670,7 +652,6 @@ export function VideoEditorWorkspace({
                 allowAutoApply={!wm.watermarkBlob}
                 onApplyPreset={wm.handleSelectPreset}
                 onPresetCreated={(created) => wm.markPresetActivated(created.id)}
-                onQuotaLoaded={handleQuotaLoaded}
                 onError={(msg) => {
                   setStatusState("error");
                   setStatusMessage(msg);

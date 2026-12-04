@@ -21,6 +21,9 @@ describe("ImageEditorWorkspace (T-011)", () => {
     expect(html).toContain('value="jpg"');
     expect(html).toContain('value="webp"');
     expect(html).toContain('data-state="empty"');
+    expect(html).not.toContain("Simpan ke Akun");
+    expect(html).not.toContain("Riwayat");
+    expect(html).not.toContain("/history");
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("\u2014");
   });

@@ -16,7 +16,6 @@ const WORKSPACE_NAV_ITEMS: readonly NavItem[] = [
   { href: "/editor", label: "Editor Gambar" },
   { href: "/editor/video", label: "Editor Video" },
   { href: "/presets", label: "Preset Saya" },
-  { href: "/history", label: "Riwayat" },
   { href: "/settings", label: "Pengaturan" },
 ];
 

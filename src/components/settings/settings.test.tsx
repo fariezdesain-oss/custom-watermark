@@ -22,7 +22,6 @@ const INITIAL_SNAPSHOT: ClientSettingsSnapshot = {
   },
   settings: {
     theme: "light",
-    auto_save_results: true,
     default_watermark_id: null,
     default_mode: "single",
     default_position_preset: "bottom-right",
@@ -93,6 +92,9 @@ describe("SettingsWorkspace (/settings) T-019", () => {
     expect(screen.getByText("Rina Studio Foto")).toBeTruthy();
     expect(screen.getByText("20.0 / 250 MB")).toBeTruthy();
     expect(screen.getByText("3 / 20 preset")).toBeTruthy();
+    expect(
+      screen.queryByText(/Otomatis simpan ke Akun/i),
+    ).toBeNull();
 
     // Update scale & save default settings
     const saveBtn = screen
@@ -104,8 +106,22 @@ describe("SettingsWorkspace (/settings) T-019", () => {
     const themeSwitchGroup = screen.getByRole("group", {
       name: "Saklar tema terang dan gelap",
     });
-    expect(themeSwitchGroup.className).toContain("gap-2");
-    expect(themeSwitchGroup.className).toContain("sm:gap-3");
+    expect(themeSwitchGroup.className).toContain("gap-3");
+    expect(themeSwitchGroup.className).toContain("sm:gap-4");
+    const lightIconBtn = screen.getByRole("button", {
+      name: "Aktifkan mode terang",
+    });
+    const darkIconBtn = screen.getByRole("button", {
+      name: "Aktifkan mode gelap",
+    });
+    expect(lightIconBtn.textContent?.trim()).toBe("");
+    expect(darkIconBtn.textContent?.trim()).toBe("");
+    expect(lightIconBtn.querySelector("svg")).toBeTruthy();
+    expect(darkIconBtn.querySelector("svg")).toBeTruthy();
+    const balancedStage = themeSwitchGroup.querySelector(".sakuga-toggle-stage-balanced");
+    expect(balancedStage).toBeTruthy();
+    expect(balancedStage?.parentElement?.className).toContain("sakuga-toggle-full-box");
+    expect(balancedStage?.getAttribute("data-theme-anim")).toBe("idle");
 
     const scaleInput = screen.getByLabelText("Ukuran Default (% lebar)");
     fireEvent.change(scaleInput, { target: { value: "35" } });
@@ -125,10 +141,26 @@ describe("SettingsWorkspace (/settings) T-019", () => {
       '"default_scale_percent":35',
     );
 
-    // Switch theme to dark via Moon/Gelap control
+    // Switch theme to dark via Moon/Gelap control -> triggers one-shot dark animation
     fireEvent.click(screen.getByRole("button", { name: "Aktifkan mode gelap" }));
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(
+        themeSwitchGroup
+          .querySelector(".sakuga-toggle-stage-balanced")
+          ?.getAttribute("data-theme-anim"),
+      ).toBe("to-dark");
+    });
+
+    // Switch back to light -> triggers one-shot sun animation
+    fireEvent.click(screen.getByRole("button", { name: "Aktifkan mode terang" }));
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("light");
+      expect(
+        themeSwitchGroup
+          .querySelector(".sakuga-toggle-stage-balanced")
+          ?.getAttribute("data-theme-anim"),
+      ).toBe("to-light");
     });
 
     // Global logout -> /api/auth/logout scope global & redirect /login

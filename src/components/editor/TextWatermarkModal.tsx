@@ -118,7 +118,7 @@ function TextWatermarkForm({
         />
       </div>
 
-      <div className="grid gap-2">
+      <div className="grid min-w-0 grid-cols-1 gap-2">
         <span className="text-xs font-bold">Pilih Gaya Tulisan</span>
         <CollapsibleFontStyleGrid
           items={TEXT_FONT_OPTIONS}
@@ -136,14 +136,14 @@ function TextWatermarkForm({
                 disabled={submitting}
                 aria-pressed={active}
                 onClick={() => setFontId(font.id)}
-                className={`flex min-h-11 flex-col items-start justify-center rounded-xl border-2 px-3 py-2 text-left transition-colors ${
+                className={`flex h-auto min-h-11 w-full min-w-0 flex-col items-start justify-center gap-0.5 overflow-hidden rounded-xl border-2 px-2.5 py-2 text-left transition-colors sm:px-3 ${
                   active
                     ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
                     : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] hover:bg-[var(--vk-color-surface-alt)]"
                 }`}
               >
                 <span
-                  className="block w-full overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap text-sm leading-[1.45]"
+                  className="block w-full min-w-0 truncate text-[13px] leading-[1.45] sm:text-sm"
                   style={{
                     fontFamily: `var(${font.cssVar}), ${font.fallbackFamily}`,
                     fontWeight: font.fontWeight,
@@ -153,7 +153,7 @@ function TextWatermarkForm({
                   {font.label}
                 </span>
                 <span
-                  className={`text-[11px] ${
+                  className={`block w-full min-w-0 break-words text-[11px] leading-[1.3] ${
                     active ? "text-[#E5E1F8]" : "text-[var(--vk-color-muted)]"
                   }`}
                 >

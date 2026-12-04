@@ -51,6 +51,10 @@ export interface InteractiveWatermarkStageProps {
   media: StageMediaSource | null;
   watermark: StageWatermarkAsset | null;
   config: WatermarkConfig;
+  defaultPositionConfig?: Pick<
+    WatermarkConfig,
+    "positionPreset" | "xRatio" | "yRatio" | "rotationDeg"
+  >;
   zoomPercent: number;
   onZoomChange: (zoom: number) => void;
   onConfigInput: (next: WatermarkConfig) => void;
@@ -88,6 +92,7 @@ export function InteractiveWatermarkStage({
   media,
   watermark,
   config,
+  defaultPositionConfig,
   zoomPercent,
   onZoomChange,
   onConfigInput,
@@ -322,12 +327,13 @@ export function InteractiveWatermarkStage({
   };
 
   const resetPosition = () => {
+    const resetTarget = defaultPositionConfig ?? DEFAULT_WATERMARK_CONFIG;
     const next: WatermarkConfig = {
       ...config,
-      positionPreset: DEFAULT_WATERMARK_CONFIG.positionPreset,
-      xRatio: DEFAULT_WATERMARK_CONFIG.xRatio,
-      yRatio: DEFAULT_WATERMARK_CONFIG.yRatio,
-      rotationDeg: DEFAULT_WATERMARK_CONFIG.rotationDeg,
+      positionPreset: resetTarget.positionPreset,
+      xRatio: resetTarget.xRatio,
+      yRatio: resetTarget.yRatio,
+      rotationDeg: resetTarget.rotationDeg,
     };
     onConfigInput(next);
     onConfigCommit?.(next);

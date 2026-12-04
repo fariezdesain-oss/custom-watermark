@@ -24,9 +24,12 @@ describe("VideoEditorWorkspace (T-013)", () => {
     expect(html).toContain('data-state="warning"');
     expect(html).toContain("<sakuga-slider");
     expect(html).toContain("<sakuga-button");
+    expect(html).not.toContain("Simpan ke Akun");
+    expect(html).not.toContain("Riwayat");
+    expect(html).not.toContain("/history");
     expect(html).not.toContain("Mode Tamu");
     expect(html).not.toContain("\u2014");
     expect(html).toContain("lg:sticky lg:top-[84px]");
-    expect(html).toContain("grid-cols-2 gap-2 pt-1 sm:grid-cols-4");
+    expect(html).toContain("grid-cols-1 gap-2 pt-1 min-[420px]:grid-cols-2");
   });
 });

@@ -360,14 +360,14 @@ function SignatureWatermarkForm({
                   setStyleId(style.id);
                   if (errorMessage) setErrorMessage(null);
                 }}
-                className={`flex min-h-12 items-center justify-center rounded-xl border-2 px-2.5 py-2 text-center transition-colors ${
+                className={`flex h-auto min-h-12 w-full min-w-0 items-center justify-center overflow-hidden rounded-xl border-2 px-2.5 py-2 text-center transition-colors ${
                   active
                     ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
                     : "border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] text-[var(--vk-color-text)] hover:bg-[var(--vk-color-surface-alt)]"
                 }`}
               >
                 <span
-                  className="block w-full overflow-x-clip overflow-y-visible text-ellipsis whitespace-nowrap text-base leading-[1.7]"
+                  className="block w-full min-w-0 truncate text-base leading-[1.7]"
                   style={{
                     fontFamily: `var(${style.cssVar}), ${style.fallbackFamily}`,
                     fontWeight: style.fontWeight,

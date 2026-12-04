@@ -33,7 +33,6 @@ import {
 import { renderWatermarkedImage } from "@/core/media/canvas-engine";
 import { readImageBlobDimensions } from "@/lib/media-dimensions";
 import type { ClientQuotaUsage } from "@/lib/preset-client";
-import { saveResultToAccountClient } from "@/lib/results-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import { ForensicVerifyModal } from "./ForensicVerifyModal";
@@ -47,9 +46,9 @@ import { WatermarkSourceControls } from "./WatermarkSourceControls";
 
 export interface ImageEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
+  accountDefaultConfig?: WatermarkConfig;
   initialPresetId?: string | null;
   quotaSummaryLabel?: string;
-  autoSaveResults?: boolean;
   defaultOwnerTag?: string;
 }
 
@@ -67,16 +66,14 @@ function buildOutputFilename(originalName: string, format: ExportImageFormat): s
  */
 export function ImageEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
+  accountDefaultConfig,
   initialPresetId = null,
   quotaSummaryLabel = "Kuota: 0 / 250 MB",
-  autoSaveResults = false,
   defaultOwnerTag = "",
 }: ImageEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
   const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
-  const saveBtnRef = useRef<SakugaButtonHandle | null>(null);
-  const [savingToAccount, setSavingToAccount] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const exportLockRef = useRef(false);
@@ -178,40 +175,12 @@ export function ImageEditorWorkspace({
 
   const handleDropOnStage = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    if (isExporting || savingToAccount) return;
+    if (isExporting) return;
     const dropped = event.dataTransfer.files?.[0];
     if (dropped) {
       void loadSourceImage(dropped);
     }
   };
-
-  const persistRenderedResultToAccount = useCallback(
-    async (
-      rendered: Awaited<ReturnType<typeof renderWatermarkedImage>>,
-      currentFile: File,
-    ) => {
-      const mime =
-        rendered.mimeType === "image/jpeg" || rendered.mimeType === "image/webp"
-          ? rendered.mimeType
-          : "image/png";
-
-      const saved = await saveResultToAccountClient({
-        mediaType: "image",
-        originalFilename: currentFile.name,
-        outputFormat: rendered.format,
-        mimeType: mime,
-        resultBlob: rendered.outputBlob,
-        thumbnailBlob: rendered.thumbnailBlob,
-        width: rendered.width,
-        height: rendered.height,
-        watermarkId: wm.activePresetId,
-        configSnapshot: config,
-      });
-      handleQuotaLoaded(saved.usage);
-      return saved;
-    },
-    [wm.activePresetId, config, handleQuotaLoaded],
-  );
 
   const handleExport = async () => {
     if (exportLockRef.current) return;
@@ -250,23 +219,6 @@ export function ImageEditorWorkspace({
       exportBtnRef.current?.done(1.8);
       setExportInfo(outName);
 
-      if (autoSaveResults) {
-        try {
-          await persistRenderedResultToAccount(result, sourceFile);
-          setStatusState("success");
-          setStatusMessage(
-            `Export ${result.format.toUpperCase()} selesai (${result.width}x${result.height} px, ${formatBytesMb(result.outputBlob.size)}) dan tersimpan ke Riwayat Akun (retensi 30 hari).`,
-          );
-          return;
-        } catch (saveError) {
-          setStatusState("error");
-          setStatusMessage(
-            `File berhasil diunduh lokal (${outName}), namun gagal disimpan ke akun: ${saveError instanceof Error ? saveError.message : "Kuota penyimpanan akun penuh."}`,
-          );
-          return;
-        }
-      }
-
       setStatusState("success");
       setStatusMessage(
         `Export ${result.format.toUpperCase()} selesai (${result.width}x${result.height} px, ${formatBytesMb(result.outputBlob.size)}). File diunduh langsung dari browser.`,
@@ -284,45 +236,6 @@ export function ImageEditorWorkspace({
     }
   };
 
-  const handleSaveToAccount = async () => {
-    if (exportLockRef.current) return;
-    if (!sourceFile || !wm.watermarkBlob) {
-      setStatusState("error");
-      setStatusMessage(
-        "Pilih gambar sumber dan watermark sebelum menyimpan ke akun.",
-      );
-      return;
-    }
-    exportLockRef.current = true;
-    setSavingToAccount(true);
-    setStatusState("loading");
-    setStatusMessage("Merender & menyimpan hasil + thumbnail WebP ke akun...");
-
-    try {
-      const rendered = await renderWatermarkedImage(
-        sourceFile,
-        wm.watermarkBlob,
-        config,
-      );
-      await persistRenderedResultToAccount(rendered, sourceFile);
-      saveBtnRef.current?.done(1.6);
-      setStatusState("success");
-      setStatusMessage(
-        "Hasil & thumbnail WebP tersimpan di Riwayat Akun (masa simpan 30 hari).",
-      );
-    } catch (error) {
-      setStatusState("error");
-      setStatusMessage(
-        error instanceof Error
-          ? `${error.message} Unduhan lokal tetap tersedia kapan saja.`
-          : "Gagal menyimpan ke akun. Unduhan lokal tetap tersedia.",
-      );
-    } finally {
-      exportLockRef.current = false;
-      setSavingToAccount(false);
-    }
-  };
-
   return (
     <div className="flex min-h-screen flex-col">
       <StudioTopbar
@@ -330,7 +243,7 @@ export function ImageEditorWorkspace({
         onToggleTheme={toggleLightDark}
         rightSlot={
           <Link
-            href="/history"
+            href="/presets"
             className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
           >
             <span className="cel-mono">{quotaLabel}</span>
@@ -390,6 +303,7 @@ export function ImageEditorWorkspace({
               media={mediaPreview}
               watermark={wm.watermarkPreview}
               config={config}
+              defaultPositionConfig={accountDefaultConfig ?? initialConfig}
               zoomPercent={zoomPercent}
               onZoomChange={setZoomPercent}
               onConfigInput={setConfig}
@@ -397,7 +311,7 @@ export function ImageEditorWorkspace({
               stickyFollow={stickyFollow}
               onStickyFollowChange={setStickyFollow}
               onPickMediaClick={() => {
-                if (!isExporting && !savingToAccount) {
+                if (!isExporting) {
                   sourceInputRef.current?.click();
                 }
               }}
@@ -474,9 +388,9 @@ export function ImageEditorWorkspace({
             immediate
             hoverStyle="none"
             ariaLabel="Panel kontrol watermark"
-            className="grid min-w-0 gap-5 p-4 sm:p-5"
+            className="grid min-w-0 grid-cols-1 gap-5 p-4 sm:p-5"
           >
-            <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+            <div className="grid min-w-0 grid-cols-1 gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
               <div className="flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                 <h2 className="text-sm font-extrabold">
                   1. Media &amp; Watermark Custom
@@ -498,7 +412,7 @@ export function ImageEditorWorkspace({
               <div className="grid grid-cols-1 items-start gap-2 min-[360px]:grid-cols-2">
                 <button
                   type="button"
-                  disabled={isExporting || savingToAccount}
+                  disabled={isExporting}
                   onClick={() => sourceInputRef.current?.click()}
                   className="inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2 py-1.5 text-center text-[11px] font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-colors hover:bg-[var(--vk-color-surface-alt)] disabled:opacity-50 min-[390px]:text-xs sm:gap-1.5 sm:px-3"
                 >
@@ -507,7 +421,7 @@ export function ImageEditorWorkspace({
                 </button>
                 <WatermarkSourceControls
                   controller={wm}
-                  disabled={isExporting || savingToAccount || statusState === "loading"}
+                  disabled={isExporting || statusState === "loading"}
                   fileInputAriaLabel="Upload file watermark custom"
                 />
               </div>
@@ -517,7 +431,7 @@ export function ImageEditorWorkspace({
                 currentWatermarkBlob={wm.watermarkBlob}
                 currentWatermarkName={wm.watermarkPreview?.name}
                 initialPresetIdToApply={initialPresetId}
-                disabled={isExporting || savingToAccount}
+                disabled={isExporting}
                 allowAutoApply={!wm.watermarkBlob}
                 onApplyPreset={wm.handleSelectPreset}
                 onPresetCreated={(created) => wm.markPresetActivated(created.id)}
@@ -538,12 +452,12 @@ export function ImageEditorWorkspace({
               onConfigInput={setConfig}
               onConfigCommit={setConfig}
               defaultOwnerTag={defaultOwnerTag}
-              disabled={isExporting || savingToAccount || statusState === "loading"}
+              disabled={isExporting || statusState === "loading"}
             />
 
-            <div className="grid gap-3">
+            <div className="grid min-w-0 grid-cols-1 gap-3">
               <h3 className="text-sm font-extrabold">
-                5. Export &amp; Simpan Hasil
+                5. Export Hasil Gambar
               </h3>
 
               <div className="grid gap-1.5">
@@ -552,7 +466,7 @@ export function ImageEditorWorkspace({
                 </label>
                 <select
                   id="export-format"
-                  disabled={isExporting || savingToAccount}
+                  disabled={isExporting}
                   className="cel-select"
                   value={config.imageFormat}
                   onChange={(event) =>
@@ -573,7 +487,7 @@ export function ImageEditorWorkspace({
                 variant="primary"
                 fullWidth
                 disabled={
-                  isExporting || savingToAccount || statusState === "loading" || !sourceFile || !wm.watermarkBlob
+                  isExporting || statusState === "loading" || !sourceFile || !wm.watermarkBlob
                 }
                 onClick={handleExport}
               >
@@ -581,29 +495,6 @@ export function ImageEditorWorkspace({
                   ? "Merender Gambar..."
                   : "Export & Download Gambar"}
               </SakugaButton>
-
-              <SakugaButton
-                ref={saveBtnRef}
-                variant="secondary"
-                fullWidth
-                disabled={
-                  isExporting ||
-                  savingToAccount ||
-                  statusState === "loading" ||
-                  !sourceFile ||
-                  !wm.watermarkBlob
-                }
-                onClick={handleSaveToAccount}
-              >
-                {savingToAccount ? "Menyimpan ke Akun..." : "Simpan ke Akun"}
-              </SakugaButton>
-
-              <Link
-                href="/history"
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-extrabold text-[var(--vk-color-text)] no-underline"
-              >
-                Lihat Riwayat Hasil Tersimpan
-              </Link>
             </div>
           </CelMotionCard>
         </div>

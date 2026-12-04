@@ -5,7 +5,6 @@ import { getAuthenticatedSession, type AuthenticatedSession } from "./session";
 export const PROTECTED_ROUTE_PREFIXES = [
   "/editor",
   "/presets",
-  "/history",
   "/settings",
 ] as const;
 

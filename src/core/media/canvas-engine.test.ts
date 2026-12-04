@@ -322,5 +322,19 @@ describe("CanvasWatermarkEngine (T-009)", () => {
       expect(extracted.resizeResistant).toBe(true);
       expect(extracted.ownerTag).toBe("STUDIO-A");
     }
+
+    putImageDataSpy.mockClear();
+    await renderWatermarkedImage(
+      sourceJpg,
+      watermarkPng,
+      {
+        ...DEFAULT_WATERMARK_CONFIG,
+        protectionLevel: "standard",
+        forensicEnabled: false,
+        forensicResizeResistant: false,
+      },
+      forensicDeps,
+    );
+    expect(putImageDataSpy).not.toHaveBeenCalled();
   });
 });

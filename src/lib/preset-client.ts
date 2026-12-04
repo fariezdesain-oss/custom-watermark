@@ -20,6 +20,17 @@ export interface ClientQuotaUsage {
   max_presets: number;
 }
 
+export type PresetStorageMode = "object_storage" | "database";
+
+let cachedStorageMode: PresetStorageMode | null = null;
+
+/**
+ * Resets cached storage mode hint (primarily useful in isolated client unit tests).
+ */
+export function resetPresetStorageModeCache(): void {
+  cachedStorageMode = null;
+}
+
 export async function fetchUserPresetsClient(): Promise<{
   items: ClientPresetItem[];
   usage: ClientQuotaUsage;
@@ -28,6 +39,7 @@ export async function fetchUserPresetsClient(): Promise<{
   const body = (await res.json().catch(() => null)) as {
     items?: ClientPresetItem[];
     usage?: ClientQuotaUsage;
+    storage_mode?: PresetStorageMode;
     error?: { message?: string };
   } | null;
 
@@ -36,11 +48,51 @@ export async function fetchUserPresetsClient(): Promise<{
       body?.error?.message ?? "Gagal memuat daftar preset watermark.",
     );
   }
+
+  if (
+    body.storage_mode === "database" ||
+    body.storage_mode === "object_storage"
+  ) {
+    cachedStorageMode = body.storage_mode;
+  }
+
   return { items: body.items, usage: body.usage };
 }
 
+async function uploadPresetDirectToDatabase(params: {
+  file: Blob;
+  name: string;
+  width: number;
+  height: number;
+  setAsDefault: boolean;
+}): Promise<ClientPresetItem> {
+  const formData = new FormData();
+  formData.set("file", params.file, "preset.png");
+  formData.set("name", params.name.trim());
+  formData.set("width", String(params.width));
+  formData.set("height", String(params.height));
+  formData.set("set_as_default", params.setAsDefault ? "true" : "false");
+
+  const res = await fetch("/api/watermarks", {
+    method: "POST",
+    body: formData,
+  });
+  const data = (await res.json().catch(() => null)) as {
+    item?: ClientPresetItem;
+    error?: { message?: string };
+  } | null;
+
+  if (!res.ok || !data?.item) {
+    throw new Error(
+      data?.error?.message ?? "Gagal menyimpan preset ke database akun.",
+    );
+  }
+  return data.item;
+}
+
 /**
- * Executes the signed 3-step upload flow (`presign` -> R2/B2 PUT -> `confirm`).
+ * Uploads a watermark preset via signed S3/R2 flow (`presign` -> PUT -> `confirm`),
+ * or directly into Neon PostgreSQL via `POST /api/watermarks` when object storage is not configured.
  */
 export async function uploadWatermarkPresetClient(params: {
   file: Blob & { name?: string };
@@ -53,6 +105,17 @@ export async function uploadWatermarkPresetClient(params: {
   }
 
   const dims = await readImageBlobDimensions(params.file);
+
+  if (cachedStorageMode === "database") {
+    return uploadPresetDirectToDatabase({
+      file: params.file,
+      name: params.name,
+      width: dims.width,
+      height: dims.height,
+      setAsDefault: Boolean(params.setAsDefault),
+    });
+  }
+
   const presignRes = await fetch("/api/watermarks/presign", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -64,6 +127,17 @@ export async function uploadWatermarkPresetClient(params: {
       height: dims.height,
     }),
   });
+
+  if (presignRes.status === 503) {
+    cachedStorageMode = "database";
+    return uploadPresetDirectToDatabase({
+      file: params.file,
+      name: params.name,
+      width: dims.width,
+      height: dims.height,
+      setAsDefault: Boolean(params.setAsDefault),
+    });
+  }
 
   const presignData = (await presignRes.json().catch(() => null)) as {
     storage_key?: string;
@@ -104,11 +178,9 @@ export async function uploadWatermarkPresetClient(params: {
     item?: ClientPresetItem;
     error?: { message?: string };
   } | null;
-
   if (!confirmRes.ok || !confirmData?.item) {
-    throw new Error(
-      confirmData?.error?.message ?? "Gagal mengonfirmasi penyimpanan preset.",
-    );
+    throw new Error(confirmData?.error?.message ?? "Gagal menyimpan preset.");
   }
+
   return confirmData.item;
 }

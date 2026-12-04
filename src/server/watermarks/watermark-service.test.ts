@@ -10,7 +10,9 @@ import {
 } from "@/server/storage/storage-broker";
 import {
   handleConfirmWatermark,
+  handleCreateWatermarkDirect,
   handleDeleteWatermark,
+  handleGetWatermarkFile,
   handleListWatermarks,
   handlePresignWatermark,
   handleUpdateWatermark,
@@ -26,6 +28,7 @@ function createTestWatermarkHarness(activeUserId: string | null = "usr_owner") {
     userId: string;
     name: string;
     storageKey: string;
+    inlineData: string | null;
     mimeType: string;
     fileSizeBytes: number;
     width: number;
@@ -35,7 +38,6 @@ function createTestWatermarkHarness(activeUserId: string | null = "usr_owner") {
     updatedAt: Date;
   }> = [];
 
-  let selectMode = 0;
   const mockDb = {
     select: vi.fn((shape?: unknown) => ({
       from: vi.fn(() => {
@@ -43,11 +45,6 @@ function createTestWatermarkHarness(activeUserId: string | null = "usr_owner") {
           shape && typeof shape === "object" && "storageQuotaBytes" in shape;
         const isWatermarkAgg =
           shape && typeof shape === "object" && "count" in shape;
-        const isResultAgg =
-          shape &&
-          typeof shape === "object" &&
-          "bytes" in shape &&
-          !("count" in shape);
 
         return {
           where: vi.fn(() => {
@@ -72,18 +69,11 @@ function createTestWatermarkHarness(activeUserId: string | null = "usr_owner") {
                 },
               ]);
             }
-            if (isResultAgg) {
-              return Promise.resolve([{ bytes: 0 }]);
-            }
 
-            selectMode += 1;
             const filtered = presetRows.filter((r) => r.userId === activeUserId);
             return {
               orderBy: vi.fn(async () => filtered),
-              limit: vi.fn(async () => {
-                const match = filtered.find(() => selectMode > 0);
-                return match ? [match] : [];
-              }),
+              limit: vi.fn(async () => (filtered[0] ? [filtered[0]] : [])),
             };
           }),
         };
@@ -91,12 +81,15 @@ function createTestWatermarkHarness(activeUserId: string | null = "usr_owner") {
     })),
     insert: vi.fn(() => ({
       values: vi.fn((vals: Record<string, unknown>) => ({
+        onConflictDoNothing: vi.fn(async () => []),
         returning: vi.fn(async () => {
           const row = {
-            id: randomUUID(),
+            id: typeof vals.id === "string" ? vals.id : randomUUID(),
             userId: String(vals.userId),
             name: String(vals.name),
             storageKey: String(vals.storageKey),
+            inlineData:
+              typeof vals.inlineData === "string" ? vals.inlineData : null,
             mimeType: String(vals.mimeType),
             fileSizeBytes: Number(vals.fileSizeBytes),
             width: Number(vals.width),
@@ -317,6 +310,7 @@ describe("Watermark Preset CRUD API (T-015)", () => {
         userId: "usr_owner",
         name: `Preset ${i}`,
         storageKey: buildUserObjectKey("watermarks", "usr_owner", "png"),
+        inlineData: null,
         mimeType: "image/png",
         fileSizeBytes: 1024,
         width: 100,
@@ -371,6 +365,7 @@ describe("Watermark Preset CRUD API (T-015)", () => {
       userId: "usr_owner",
       name: "Milik Owner",
       storageKey: buildUserObjectKey("watermarks", "usr_owner", "png"),
+      inlineData: null,
       mimeType: "image/png",
       fileSizeBytes: 1024,
       width: 200,
@@ -514,5 +509,101 @@ describe("Watermark Preset CRUD API (T-015)", () => {
 
     expect(replayRes.status).toBe(409);
     expect(adapter.hasObject(validKey)).toBe(true);
+  });
+
+  it("saves presets directly into DB when S3 broker is unconfigured (broker: null) and serves /api/watermarks/[id]/file to owner only", async () => {
+    const harness = createTestWatermarkHarness("usr_owner");
+    const dbOnlyDeps: WatermarkServiceDeps = {
+      ...harness.deps,
+      broker: null,
+    };
+
+    // Valid PNG magic bytes
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const fd = new FormData();
+    fd.set("file", new Blob([pngBytes], { type: "image/png" }), "kira-logo.png");
+    fd.set("name", "Kira DB Preset");
+    fd.set("width", "320");
+    fd.set("height", "140");
+    fd.set("set_as_default", "true");
+
+    const createRes = await handleCreateWatermarkDirect(
+      new Request("http://localhost/api/watermarks", {
+        method: "POST",
+        body: fd,
+      }),
+      dbOnlyDeps,
+    );
+    expect(createRes.status).toBe(201);
+    const createdBody = (await createRes.json()) as {
+      item: { id: string; preview_url: string; is_default: boolean };
+    };
+    expect(createdBody.item.is_default).toBe(true);
+    expect(createdBody.item.preview_url).toBe(
+      `/api/watermarks/${createdBody.item.id}/file`,
+    );
+    expect(harness.presetRows[0]?.storageKey.startsWith("inline/usr_owner/")).toBe(
+      true,
+    );
+    expect(harness.presetRows[0]?.inlineData).toBe(
+      Buffer.from(pngBytes).toString("base64"),
+    );
+
+    const listRes = await handleListWatermarks(
+      new Request("http://localhost/api/watermarks"),
+      dbOnlyDeps,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      storage_mode: string;
+      items: Array<{ id: string; preview_url: string }>;
+    };
+    expect(listBody.storage_mode).toBe("database");
+    expect(listBody.items[0]?.preview_url).toBe(
+      `/api/watermarks/${createdBody.item.id}/file`,
+    );
+
+    const fileRes = await handleGetWatermarkFile(
+      new Request(`http://localhost/api/watermarks/${createdBody.item.id}/file`),
+      createdBody.item.id,
+      dbOnlyDeps,
+    );
+    expect(fileRes.status).toBe(200);
+    expect(fileRes.headers.get("content-type")).toBe("image/png");
+    const servedBytes = new Uint8Array(await fileRes.arrayBuffer());
+    expect(Array.from(servedBytes)).toEqual(Array.from(pngBytes));
+
+    // Intruder cannot fetch owner's preset file
+    const intruderHarness = createTestWatermarkHarness("usr_intruder");
+    intruderHarness.presetRows.push(harness.presetRows[0]!);
+    const forbiddenFileRes = await handleGetWatermarkFile(
+      new Request(`http://localhost/api/watermarks/${createdBody.item.id}/file`),
+      createdBody.item.id,
+      { ...intruderHarness.deps, broker: null },
+    );
+    expect(forbiddenFileRes.status).toBe(404);
+
+    // Rejects invalid image payload (e.g., SVG pretending to be PNG)
+    const badFd = new FormData();
+    badFd.set(
+      "file",
+      new Blob(["<svg><script>alert(1)</script></svg>"], {
+        type: "image/png",
+      }),
+      "fake.png",
+    );
+    badFd.set("name", "Fake SVG");
+    badFd.set("width", "100");
+    badFd.set("height", "100");
+    const badRes = await handleCreateWatermarkDirect(
+      new Request("http://localhost/api/watermarks", {
+        method: "POST",
+        body: badFd,
+      }),
+      dbOnlyDeps,
+    );
+    expect(badRes.status).toBe(400);
   });
 });

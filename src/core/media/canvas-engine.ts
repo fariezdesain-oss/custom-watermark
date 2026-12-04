@@ -38,6 +38,8 @@ export interface Canvas2DContextLike {
   ) => void;
   globalAlpha: number;
   globalCompositeOperation?: GlobalCompositeOperation | string;
+  imageSmoothingEnabled?: boolean;
+  imageSmoothingQuality?: ImageSmoothingQuality;
   strokeStyle?: string;
   lineWidth?: number;
   beginPath?: () => void;
@@ -163,6 +165,13 @@ export function cleanupCanvasSurface(canvas: Pick<CanvasBlobSurfaceLike, "width"
   canvas.height = 0;
 }
 
+function enableHighQualitySmoothing(ctx: Canvas2DContextLike): void {
+  if ("imageSmoothingEnabled" in ctx || typeof ctx.drawImage === "function") {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+  }
+}
+
 /**
  * Draws precomputed placements onto any 2D canvas context.
  */
@@ -208,6 +217,7 @@ export async function generateThumbnailFromSurface(
     if (!ctx) {
       throw new Error("Konteks 2D thumbnail tidak tersedia.");
     }
+    enableHighQualitySmoothing(ctx);
     ctx.drawImage(source, 0, 0, thumbW, thumbH);
     return await canvasSurfaceToBlob(thumbCanvas, "image/webp", 0.82);
   } finally {
@@ -244,6 +254,7 @@ export async function renderWatermarkOverlayPng(
     if (!ctx) {
       throw new Error("Konteks 2D overlay tidak tersedia.");
     }
+    enableHighQualitySmoothing(ctx);
     ctx.clearRect(0, 0, safeW, safeH);
 
     const placements = computePlacements(
@@ -303,6 +314,7 @@ export async function renderWatermarkVideoOverlayPng(
       if (!ctx) {
         throw new Error("Konteks 2D overlay video tidak tersedia.");
       }
+      enableHighQualitySmoothing(ctx);
       ctx.clearRect(0, 0, overW, overH);
       const placements = computePlacements(
         { width: overW, height: overH },
@@ -342,6 +354,7 @@ export async function renderWatermarkVideoOverlayPng(
     if (!ctx) {
       throw new Error("Konteks 2D sprite overlay tidak tersedia.");
     }
+    enableHighQualitySmoothing(ctx);
     ctx.clearRect(0, 0, spriteW, spriteH);
 
     drawAntiAiWatermarkPlacements(
@@ -413,6 +426,7 @@ export async function renderWatermarkedImage(
     if (!ctx) {
       throw new Error("Gagal membuat konteks Canvas 2D.");
     }
+    enableHighQualitySmoothing(ctx);
 
     if (config.imageFormat === "jpg" && typeof ctx.fillRect === "function") {
       ctx.fillStyle = "#FFFFFF";

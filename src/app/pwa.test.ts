@@ -45,7 +45,7 @@ describe("PWA Manifest, Maskable Icons & Service Worker (T-021)", () => {
     expect(source).toContain("handleNetworkFirst");
     expect(source).toContain('"/editor"');
     expect(source).toContain('"/presets"');
-    expect(source).toContain('"/history"');
+    expect(source).not.toContain('"/history"');
     expect(source).toContain('"/settings"');
     expect(source).toContain("ignoreSearch");
   });

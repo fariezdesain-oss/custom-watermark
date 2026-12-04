@@ -100,8 +100,8 @@ export function WatermarkControlsPanel({
   };
 
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-2.5 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h3 className="text-sm font-extrabold">
             2. Mode Penempatan
@@ -136,7 +136,7 @@ export function WatermarkControlsPanel({
         </div>
 
         {config.mode === "single" ? (
-          <div className="grid gap-2 pt-1">
+          <div className="grid min-w-0 grid-cols-1 gap-2 pt-1">
             <div
               role="group"
               aria-label="Preset posisi watermark"
@@ -149,6 +149,7 @@ export function WatermarkControlsPanel({
                     key={preset.key}
                     type="button"
                     disabled={disabled}
+                    aria-pressed={active}
                     onClick={() =>
                       applyAndCommit({ positionPreset: preset.key })
                     }
@@ -165,6 +166,7 @@ export function WatermarkControlsPanel({
             <button
               type="button"
               disabled={disabled}
+              aria-pressed={config.positionPreset === "custom"}
               onClick={() => applyAndCommit({ positionPreset: "custom" })}
               className={`min-h-11 w-full rounded-xl border-2 border-[var(--vk-color-border)] px-3 text-xs font-extrabold italic transition-transform ${config.positionPreset === "custom"
                   ? "bg-[#1D1A4A] text-white shadow-[3px_3px_0_#FF5FA8]"
@@ -177,7 +179,7 @@ export function WatermarkControlsPanel({
         ) : null}
       </div>
 
-      <div className="grid gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h3 className="text-sm font-extrabold">
             3. Ukuran, Opacity &amp; Gaya
@@ -277,7 +279,7 @@ export function WatermarkControlsPanel({
         ) : null}
       </div>
 
-      <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+      <div className="grid min-w-0 grid-cols-1 gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h3 className="text-sm font-extrabold">
             4. Proteksi Anti-AI &amp; Forensik
@@ -300,9 +302,8 @@ export function WatermarkControlsPanel({
                   const isHardened = opt.key !== "standard";
                   applyAndCommit({
                     protectionLevel: opt.key,
-                    forensicEnabled: isHardened ? true : config.forensicEnabled,
-                    forensicResizeResistant:
-                      opt.key === "max" ? true : config.forensicResizeResistant,
+                    forensicEnabled: isHardened,
+                    forensicResizeResistant: opt.key === "max",
                     forensicOwnerTag:
                       isHardened && !config.forensicOwnerTag && defaultOwnerTag
                         ? normalizeForensicOwnerTag(defaultOwnerTag)
@@ -326,7 +327,7 @@ export function WatermarkControlsPanel({
         </p>
 
         {showVideoMotion ? (
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 grid-cols-1 gap-1.5">
             <span className="text-xs font-bold text-[var(--vk-color-text)]">
               Mode Gerak Video (Anti Temporal Removal)
             </span>

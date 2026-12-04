@@ -42,6 +42,8 @@ describe("SignatureWatermarkModal (Task 6)", () => {
     const cancelBtn = screen.getByText("Batal").closest("sakuga-button");
     expect(cancelBtn).not.toBeNull();
     expect(cancelBtn?.getAttribute("variant")).toBe("secondary");
+    expect(cancelBtn?.parentElement?.className).toContain("grid-cols-[auto_minmax(0,1fr)]");
+    expect(cancelBtn?.parentElement?.className).toContain("sakuga-modal-actions");
 
     const submitBtn = screen
       .getByText("Terapkan Tanda Tangan")
@@ -158,6 +160,8 @@ describe("SignatureWatermarkModal (Task 6)", () => {
     const cancelBtn = screen.getByText("Batal").closest("sakuga-button");
     expect(cancelBtn).not.toBeNull();
     expect(cancelBtn?.getAttribute("variant")).toBe("secondary");
+    expect(cancelBtn?.parentElement?.className).toContain("grid-cols-[auto_minmax(0,1fr)]");
+    expect(cancelBtn?.parentElement?.className).toContain("sakuga-modal-actions");
     expect(cancelBtn?.className).toContain("sakuga-btn-mini");
 
     const submitBtn = screen

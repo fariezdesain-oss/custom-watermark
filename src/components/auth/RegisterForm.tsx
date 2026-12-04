@@ -13,7 +13,6 @@ import {
 import {
   MAX_IMAGE_UPLOAD_BYTES,
   MAX_PRESET_COUNT,
-  RESULT_RETENTION_DAYS,
   USER_STORAGE_QUOTA_BYTES,
 } from "@/core/constants";
 import { authClient } from "@/server/auth/auth-client";
@@ -164,10 +163,6 @@ export function RegisterForm({
       <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
         <span>Kuota Penyimpanan Privat</span>
         <strong className="cel-mono">{quotaMb} MB / akun</strong>
-      </div>
-      <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
-        <span>Masa Simpan Riwayat Hasil</span>
-        <strong className="cel-mono">{RESULT_RETENTION_DAYS} hari</strong>
       </div>
       <div className="flex items-center justify-between rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
         <span>Upload Gambar Editor</span>

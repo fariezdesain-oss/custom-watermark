@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as ffmpegEngine from "@/core/media/ffmpeg-engine";
+import { DEFAULT_WATERMARK_CONFIG } from "@/core/domain/watermark-config";
 import * as presetClient from "@/lib/preset-client";
 import * as rasterizer from "@/core/watermark/rasterizer";
 import { ImageEditorWorkspace } from "./ImageEditorWorkspace";
@@ -179,23 +180,30 @@ describe("Image & Video Editor 3-in-1 Watermark Source integration (Task 7)", ()
         max_presets: 20,
       },
     });
-    vi.spyOn(presetClient, "uploadWatermarkPresetClient").mockResolvedValue({
-      id: "22222222-2222-4222-8222-222222222222",
-      name: "Tulisan: Kira Studio",
-      mime_type: "image/png",
-      file_size_bytes: 600,
-      width: 640,
-      height: 180,
-      is_default: false,
-      preview_url: "https://example.com/p.png",
-      created_at: new Date().toISOString(),
-    });
+    const uploadSpy = vi
+      .spyOn(presetClient, "uploadWatermarkPresetClient")
+      .mockResolvedValue({
+        id: "22222222-2222-4222-8222-222222222222",
+        name: "Tulisan: Kira Studio",
+        mime_type: "image/png",
+        file_size_bytes: 600,
+        width: 640,
+        height: 180,
+        is_default: false,
+        preview_url: "https://example.com/p.png",
+        created_at: new Date().toISOString(),
+      });
 
     const fetchSpy = vi.mocked(fetch);
     fetchSpy.mockClear();
 
     render(<ImageEditorWorkspace />);
-    const brokenPresetBtn = await screen.findByRole("button", {
+    const choosePresetTrigger = await screen.findByRole("button", {
+      name: /Pilih Preset/i,
+    });
+    expect(screen.queryByRole("menuitem", { name: /Broken Empty URL/i })).toBeNull();
+    fireEvent.click(choosePresetTrigger);
+    const brokenPresetBtn = await screen.findByRole("menuitem", {
       name: /Broken Empty URL/i,
     });
     fireEvent.click(brokenPresetBtn);
@@ -213,9 +221,16 @@ describe("Image & Video Editor 3-in-1 Watermark Source integration (Task 7)", ()
     });
     fireEvent.click(savePresetBtn);
     await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ setAsDefault: false }),
+      );
       expect(
         screen.queryByRole("button", { name: /Simpan sebagai Preset/i }),
       ).toBeNull();
+      const savedStatus = document.querySelector('[data-saved="true"]');
+      expect(savedStatus).toBeTruthy();
+      expect(savedStatus?.textContent).toContain("Tersimpan ke Preset Saya");
+      expect(savedStatus?.querySelector(".sakuga-check-path")).toBeTruthy();
     });
   }, 15_000);
 
@@ -257,6 +272,90 @@ describe("Image & Video Editor 3-in-1 Watermark Source integration (Task 7)", ()
         screen.getByText(/Preset "Preset Tanpa Header MIME" aktif pada kanvas/i),
       ).toBeTruthy();
     });
+  });
+
+  it("shows Pilih Preset selector without auto-applying non-default saved presets in ImageEditorWorkspace and VideoEditorWorkspace", async () => {
+    vi.spyOn(presetClient, "fetchUserPresetsClient").mockResolvedValue({
+      items: [
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          name: "Logo Tersimpan",
+          mime_type: "image/png",
+          file_size_bytes: 512,
+          width: 240,
+          height: 120,
+          is_default: false,
+          preview_url: "/api/watermarks/44444444-4444-4444-8444-444444444444/file",
+          created_at: new Date().toISOString(),
+        },
+      ],
+      usage: {
+        used_bytes: 512,
+        storage_quota_bytes: 262_144_000,
+        preset_count: 1,
+        max_presets: 20,
+      },
+    });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const { unmount } = render(<ImageEditorWorkspace />);
+    const imgPresetBtn = await screen.findByRole("button", {
+      name: /Pilih Preset/i,
+    });
+    expect(imgPresetBtn).toBeTruthy();
+    expect(imgPresetBtn.className).toContain("overflow-hidden");
+    expect(imgPresetBtn.parentElement?.className).toContain("min-w-0");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    unmount();
+
+    render(<VideoEditorWorkspace />);
+    const vidPresetBtn = await screen.findByRole("button", {
+      name: /Pilih Preset/i,
+    });
+    expect(vidPresetBtn).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("resets watermark position to accountDefaultConfig center in both ImageEditorWorkspace and VideoEditorWorkspace", () => {
+    const centerDefaults = {
+      ...DEFAULT_WATERMARK_CONFIG,
+      positionPreset: "center" as const,
+      xRatio: 0.5,
+      yRatio: 0.5,
+      rotationDeg: 12,
+    };
+
+    const { unmount } = render(
+      <ImageEditorWorkspace
+        initialConfig={centerDefaults}
+        accountDefaultConfig={centerDefaults}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Kiri Atas" }));
+    expect(
+      screen.getByRole("button", { name: "Kiri Atas" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Reset Posisi" }));
+    expect(
+      screen.getByRole("button", { name: "Tengah" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    unmount();
+
+    render(
+      <VideoEditorWorkspace
+        initialConfig={centerDefaults}
+        accountDefaultConfig={centerDefaults}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Kanan Bawah" }));
+    expect(
+      screen.getByRole("button", { name: "Kanan Bawah" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Reset Posisi" }));
+    expect(
+      screen.getByRole("button", { name: "Tengah" }).getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 });
 

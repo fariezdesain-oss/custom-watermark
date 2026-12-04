@@ -38,10 +38,6 @@ import {
   validateSourceVideoFile,
 } from "@/core/media/ffmpeg-engine";
 import type { ClientQuotaUsage } from "@/lib/preset-client";
-import {
-  captureVideoWebpThumbnail,
-  saveResultToAccountClient,
-} from "@/lib/results-client";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import { ForensicVerifyModal } from "./ForensicVerifyModal";
@@ -55,9 +51,9 @@ import { WatermarkSourceControls } from "./WatermarkSourceControls";
 
 export interface VideoEditorWorkspaceProps {
   initialConfig?: WatermarkConfig;
+  accountDefaultConfig?: WatermarkConfig;
   initialPresetId?: string | null;
   quotaSummaryLabel?: string;
-  autoSaveResults?: boolean;
   defaultOwnerTag?: string;
 }
 
@@ -101,9 +97,9 @@ async function readVideoMetadata(
  */
 export function VideoEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
+  accountDefaultConfig,
   initialPresetId = null,
   quotaSummaryLabel = "Kuota: 0 / 250 MB",
-  autoSaveResults = false,
   defaultOwnerTag = "",
 }: VideoEditorWorkspaceProps) {
   const { theme, toggleLightDark } = useStudioTheme();
@@ -126,16 +122,6 @@ export function VideoEditorWorkspace({
   const renderEpochRef = useRef(0);
   const videoEpochRef = useRef(0);
   const mountedRef = useRef(true);
-  const [savingToAccount, setSavingToAccount] = useState(false);
-  const [renderedMeta, setRenderedMeta] = useState<{
-    blob: Blob;
-    videoFile: File;
-    width: number | null;
-    height: number | null;
-    durationSeconds: number | null;
-    watermarkId: string | null;
-    configSnapshot: WatermarkConfig;
-  } | null>(null);
 
   const [config, setConfig] = useState<WatermarkConfig>(() => ({
     ...initialConfig,
@@ -177,7 +163,6 @@ export function VideoEditorWorkspace({
   const invalidateRenderedVideo = useCallback(() => {
     pendingRenderRef.current = null;
     setRenderedVideoBlob(null);
-    setRenderedMeta(null);
     setProgressPercent(0);
   }, []);
 
@@ -249,7 +234,7 @@ export function VideoEditorWorkspace({
 
   const handleStageDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    if (isRendering || savingToAccount) return;
+    if (isRendering) return;
     const dropped = event.dataTransfer.files?.[0];
     if (dropped) {
       void handleVideoSelected(dropped);
@@ -270,74 +255,6 @@ export function VideoEditorWorkspace({
     setQuotaLabel(`Kuota: ${usedMb} / ${totalMb} MB`);
   }, []);
 
-  const saveVideoBlobToAccount = useCallback(
-    async (snapshot: {
-      blob: Blob;
-      videoFile: File;
-      width: number | null;
-      height: number | null;
-      durationSeconds: number | null;
-      watermarkId: string | null;
-      configSnapshot: WatermarkConfig;
-    }) => {
-      const thumbBlob = await captureVideoWebpThumbnail(
-        videoPreviewRef.current,
-        400,
-        wm.watermarkBlob && snapshot.width && snapshot.height
-          ? {
-              watermarkBlob: wm.watermarkBlob,
-              config: snapshot.configSnapshot,
-            }
-          : undefined,
-      );
-      const saved = await saveResultToAccountClient({
-        mediaType: "video",
-        originalFilename: snapshot.videoFile.name,
-        outputFormat: "mp4",
-        mimeType: "video/mp4",
-        resultBlob: snapshot.blob,
-        thumbnailBlob: thumbBlob,
-        width: snapshot.width,
-        height: snapshot.height,
-        durationSeconds: snapshot.durationSeconds,
-        watermarkId: snapshot.watermarkId,
-        configSnapshot: snapshot.configSnapshot,
-      });
-      handleQuotaLoaded(saved.usage);
-      return saved;
-    },
-    [handleQuotaLoaded, wm.watermarkBlob],
-  );
-
-  const handleSaveVideoToAccount = async () => {
-    if (!renderedMeta) {
-      setStatusState("error");
-      setStatusMessage(
-        "Render video MP4 terlebih dahulu sebelum menyimpannya ke akun.",
-      );
-      return;
-    }
-    setSavingToAccount(true);
-    setStatusState("loading");
-    setStatusMessage("Mengunggah video MP4 & thumbnail WebP ke akun...");
-    try {
-      await saveVideoBlobToAccount(renderedMeta);
-      setStatusState("success");
-      setStatusMessage(
-        "Video MP4 tersimpan di Riwayat Akun (masa simpan 30 hari).",
-      );
-    } catch (error) {
-      setStatusState("error");
-      setStatusMessage(
-        error instanceof Error
-          ? `${error.message} Klik Download MP4 untuk menyimpan langsung ke perangkat Anda.`
-          : "Gagal menyimpan video ke akun. Download MP4 lokal tetap tersedia.",
-      );
-    } finally {
-      setSavingToAccount(false);
-    }
-  };
-
   const finalizeCompletedRender = useCallback(async () => {
     const pending = pendingRenderRef.current;
     if (!pending || !mountedRef.current) return;
@@ -349,43 +266,14 @@ export function VideoEditorWorkspace({
 
     renderLockRef.current = false;
     setRenderedVideoBlob(pending.blob);
-    setRenderedMeta(pending);
     setIsRendering(false);
     exportBtnRef.current?.done(1.8);
-
-    if (autoSaveResults) {
-      setSavingToAccount(true);
-      setStatusState("loading");
-      setStatusMessage(
-        `Export MP4 selesai (${formatMb(pending.blob.size)}). Menyimpan otomatis ke Riwayat Akun...`,
-      );
-      try {
-        await saveVideoBlobToAccount(pending);
-        if (!mountedRef.current) return;
-        setStatusState("success");
-        setStatusMessage(
-          `Export MP4 selesai (${formatMb(pending.blob.size)}) dan tersimpan ke Riwayat Akun. Klik Download MP4 untuk unduh lokal.`,
-        );
-        return;
-      } catch (saveError) {
-        if (!mountedRef.current) return;
-        setStatusState("error");
-        setStatusMessage(
-          `Export MP4 lokal siap (${formatMb(pending.blob.size)}), namun gagal simpan ke akun: ${saveError instanceof Error ? saveError.message : "Kuota penuh."}`,
-        );
-        return;
-      } finally {
-        if (mountedRef.current) {
-          setSavingToAccount(false);
-        }
-      }
-    }
 
     setStatusState("success");
     setStatusMessage(
       `Export MP4 selesai (${formatMb(pending.blob.size)}). Klik Download MP4 untuk mengunduh langsung.`,
     );
-  }, [autoSaveResults, saveVideoBlobToAccount]);
+  }, []);
 
   const handleRenderVideo = async () => {
     if (renderLockRef.current) return;
@@ -402,7 +290,6 @@ export function VideoEditorWorkspace({
     renderLockRef.current = true;
     cancelRequestedRef.current = false;
     pendingRenderRef.current = null;
-    setRenderedMeta(null);
     if (finalizeTimerRef.current !== null) {
       window.clearTimeout(finalizeTimerRef.current);
       finalizeTimerRef.current = null;
@@ -530,7 +417,7 @@ export function VideoEditorWorkspace({
         onToggleTheme={toggleLightDark}
         rightSlot={
           <Link
-            href="/history"
+            href="/presets"
             className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 text-xs font-bold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
           >
             <span className="cel-mono">{quotaLabel}</span>
@@ -600,6 +487,7 @@ export function VideoEditorWorkspace({
               media={mediaPreview}
               watermark={wm.watermarkPreview}
               config={config}
+              defaultPositionConfig={accountDefaultConfig ?? initialConfig}
               zoomPercent={zoomPercent}
               onZoomChange={setZoomPercent}
               onConfigInput={handleConfigChange}
@@ -610,7 +498,7 @@ export function VideoEditorWorkspace({
               emptyTitle="Belum ada video dipilih"
               emptyDescription="Pilih file video MP4, WebM, atau MOV lokal untuk menampilkan preview dengan overlay watermark."
               onPickMediaClick={() => {
-                if (!isRendering && !savingToAccount) {
+                if (!isRendering) {
                   videoInputRef.current?.click();
                 }
               }}
@@ -673,12 +561,12 @@ export function VideoEditorWorkspace({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 pt-1 min-[420px]:grid-cols-2">
                 <button
                   type="button"
                   disabled={!isRendering}
                   onClick={handleCancelRender}
-                  className="order-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-danger)] disabled:opacity-45 sm:order-1"
+                  className="order-2 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-danger)] disabled:opacity-45 min-[420px]:order-1"
                 >
                   Batalkan Proses
                 </button>
@@ -687,24 +575,10 @@ export function VideoEditorWorkspace({
                   type="button"
                   disabled={!renderedVideoBlob}
                   onClick={handleDownloadMp4}
-                  className="order-1 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-45 sm:order-2"
+                  className="order-1 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[#1D1A4A] shadow-[3px_3px_0_var(--sk-soft)] disabled:opacity-45 min-[420px]:order-2"
                 >
                   Download MP4
                 </button>
-                <button
-                  type="button"
-                  disabled={!renderedVideoBlob || savingToAccount || isRendering}
-                  onClick={handleSaveVideoToAccount}
-                  className="order-2 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-transform hover:-translate-y-0.5 disabled:opacity-45 disabled:hover:translate-y-0 sm:order-3"
-                >
-                  {savingToAccount ? "Menyimpan..." : "Simpan ke Akun"}
-                </button>
-                <Link
-                  href="/history"
-                  className="order-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline sm:order-4"
-                >
-                  Lihat Riwayat
-                </Link>
               </div>
             </CelMotionCard>
 
@@ -749,9 +623,9 @@ export function VideoEditorWorkspace({
             immediate
             hoverStyle="none"
             ariaLabel="Panel kontrol watermark video"
-            className="grid min-w-0 gap-5 p-4 sm:p-5"
+            className="grid min-w-0 grid-cols-1 gap-5 p-4 sm:p-5"
           >
-            <div className="grid gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
+            <div className="grid min-w-0 grid-cols-1 gap-3 border-b-2 border-[var(--vk-color-border)]/15 pb-4">
               <div className="flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                 <h2 className="text-sm font-extrabold">
                   1. Video &amp; Watermark Custom
@@ -773,7 +647,7 @@ export function VideoEditorWorkspace({
               <div className="grid grid-cols-1 items-start gap-2 min-[360px]:grid-cols-2">
                 <button
                   type="button"
-                  disabled={isRendering || savingToAccount}
+                  disabled={isRendering}
                   onClick={() => videoInputRef.current?.click()}
                   className="inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2 py-1.5 text-center text-[11px] font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-colors hover:bg-[var(--vk-color-surface-alt)] disabled:opacity-50 min-[390px]:text-xs sm:gap-1.5 sm:px-3"
                 >
@@ -782,7 +656,7 @@ export function VideoEditorWorkspace({
                 </button>
                 <WatermarkSourceControls
                   controller={wm}
-                  disabled={isRendering || savingToAccount}
+                  disabled={isRendering}
                   fileInputAriaLabel="Upload logo watermark video"
                 />
               </div>
@@ -792,7 +666,7 @@ export function VideoEditorWorkspace({
                 currentWatermarkBlob={wm.watermarkBlob}
                 currentWatermarkName={wm.watermarkPreview?.name}
                 initialPresetIdToApply={initialPresetId}
-                disabled={isRendering || savingToAccount}
+                disabled={isRendering}
                 allowAutoApply={!wm.watermarkBlob}
                 onApplyPreset={wm.handleSelectPreset}
                 onPresetCreated={(created) => wm.markPresetActivated(created.id)}
@@ -814,17 +688,16 @@ export function VideoEditorWorkspace({
               onConfigCommit={handleConfigChange}
               showVideoMotion
               defaultOwnerTag={defaultOwnerTag}
-              disabled={isRendering || savingToAccount}
+              disabled={isRendering}
             />
 
-            <div className="grid gap-3">
+            <div className="grid min-w-0 grid-cols-1 gap-3">
               <h3 className="text-sm font-extrabold">
                 5. Export Video MP4
               </h3>
               <p className="text-xs text-[var(--vk-color-muted)]">
-                Batas simpan ke akun maksimal 100 MB per file hasil di bucket
-                privat R2/B2. Unduh lokal tetap tersedia untuk ukuran berapa
-                pun.
+                Video MP4 hasil watermark dirender lokal di browser memakai
+                FFmpeg.wasm dan diunduh langsung ke perangkat Anda.
               </p>
 
               <SakugaButton
@@ -832,7 +705,7 @@ export function VideoEditorWorkspace({
                 variant="primary"
                 fullWidth
                 disabled={
-                  isRendering || savingToAccount || !videoFile || !wm.watermarkBlob
+                  isRendering || !videoFile || !wm.watermarkBlob
                 }
                 onClick={handleRenderVideo}
               >

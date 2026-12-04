@@ -88,7 +88,6 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
       "/editor",
       "/editor/video",
       "/presets",
-      "/history",
       "/settings",
       "/editor?guest=1",
     ];

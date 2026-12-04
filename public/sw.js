@@ -18,7 +18,6 @@ const PRECACHE_URLS = [
 const PROTECTED_ROUTE_PREFIXES = [
   "/editor",
   "/presets",
-  "/history",
   "/settings",
 ];
 

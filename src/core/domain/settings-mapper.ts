@@ -31,7 +31,6 @@ export interface ClientProfilePayload {
 
 export interface ClientSettingsPayload {
   theme: ThemePreference;
-  auto_save_results: boolean;
   default_watermark_id: string | null;
   default_mode: "single" | "tiling";
   default_position_preset: WatermarkConfig["positionPreset"];
@@ -60,7 +59,6 @@ export interface ClientSettingsSnapshot {
 
 export const DEFAULT_CLIENT_SETTINGS: ClientSettingsPayload = {
   theme: "system",
-  auto_save_results: false,
   default_watermark_id: null,
   default_mode: DEFAULT_WATERMARK_CONFIG.mode,
   default_position_preset: DEFAULT_WATERMARK_CONFIG.positionPreset,

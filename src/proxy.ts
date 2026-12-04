@@ -18,8 +18,6 @@ export const config = {
     "/editor/:path*",
     "/presets",
     "/presets/:path*",
-    "/history",
-    "/history/:path*",
     "/settings",
     "/settings/:path*",
   ],

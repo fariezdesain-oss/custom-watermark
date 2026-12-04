@@ -216,6 +216,8 @@ export function buildVideoWatermarkArgs(
     "libx264",
     "-preset",
     "veryfast",
+    "-crf",
+    "18",
     "-pix_fmt",
     "yuv420p",
     "-c:a",

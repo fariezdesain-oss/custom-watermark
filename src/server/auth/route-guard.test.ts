@@ -11,7 +11,6 @@ const PROTECTED_PATHS = [
   "/editor",
   "/editor/video",
   "/presets",
-  "/history",
   "/settings",
 ];
 
@@ -28,8 +27,6 @@ describe("Route protection proxy without Guest Mode (T-005)", () => {
       "/editor/:path*",
       "/presets",
       "/presets/:path*",
-      "/history",
-      "/history/:path*",
       "/settings",
       "/settings/:path*",
     ]);

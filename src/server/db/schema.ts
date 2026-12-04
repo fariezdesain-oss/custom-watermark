@@ -5,7 +5,6 @@ import {
   check,
   index,
   integer,
-  jsonb,
   numeric,
   pgTable,
   text,
@@ -28,21 +27,6 @@ import {
   WATERMARK_TILE_SPACING_MAX,
   WATERMARK_TILE_SPACING_MIN,
 } from "@/core/constants";
-
-/**
- * Snapshot of watermark placement and appearance settings stored alongside saved results.
- */
-export interface WatermarkConfigSnapshot {
-  mode: "single" | "tiling";
-  positionPreset: string;
-  xRatio: number;
-  yRatio: number;
-  scalePercent: number;
-  opacity: number;
-  marginPercent: number;
-  rotationDeg: number;
-  tileSpacingPercent: number;
-}
 
 // --- Better Auth core tables ---
 
@@ -153,6 +137,7 @@ export const watermarks = pgTable(
       .references(() => profiles.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     storageKey: text("storage_key").notNull().unique(),
+    inlineData: text("inline_data"),
     mimeType: text("mime_type").notNull(),
     fileSizeBytes: bigint("file_size_bytes", { mode: "number" }).notNull(),
     width: integer("width").notNull(),
@@ -199,7 +184,6 @@ export const userSettings = pgTable(
       .primaryKey()
       .references(() => profiles.id, { onDelete: "cascade" }),
     theme: text("theme").notNull().default("system"),
-    autoSaveResults: boolean("auto_save_results").notNull().default(false),
     defaultWatermarkId: uuid("default_watermark_id").references(
       () => watermarks.id,
       { onDelete: "set null" },
@@ -292,75 +276,6 @@ export const userSettings = pgTable(
   ],
 );
 
-export const results = pgTable(
-  "results",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => profiles.id, { onDelete: "cascade" }),
-    watermarkId: uuid("watermark_id").references(() => watermarks.id, {
-      onDelete: "set null",
-    }),
-    mediaType: text("media_type").notNull(),
-    originalFilename: text("original_filename").notNull(),
-    outputFormat: text("output_format").notNull(),
-    mimeType: text("mime_type").notNull(),
-    storageKey: text("storage_key").notNull().unique(),
-    thumbnailStorageKey: text("thumbnail_storage_key").unique(),
-    fileSizeBytes: bigint("file_size_bytes", { mode: "number" }).notNull(),
-    thumbnailSizeBytes: bigint("thumbnail_size_bytes", { mode: "number" })
-      .notNull()
-      .default(0),
-    width: integer("width"),
-    height: integer("height"),
-    durationSeconds: numeric("duration_seconds", { precision: 10, scale: 2 }),
-    configSnapshot: jsonb("config_snapshot")
-      .$type<WatermarkConfigSnapshot>()
-      .notNull(),
-    status: text("status").notNull().default("ready"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    expiresAt: timestamp("expires_at", { withTimezone: true })
-      .notNull()
-      .default(sql`now() + interval '30 days'`),
-  },
-  (table) => [
-    index("idx_results_user_created").on(
-      table.userId,
-      sql`${table.createdAt} DESC`,
-    ),
-    index("idx_results_expires_ready")
-      .on(table.expiresAt)
-      .where(sql`${table.status} = 'ready'`),
-    check(
-      "results_media_type_valid",
-      sql`${table.mediaType} IN ('image', 'video')`,
-    ),
-    check(
-      "results_filename_length",
-      sql`char_length(${table.originalFilename}) BETWEEN 1 AND 255`,
-    ),
-    check(
-      "results_output_format_valid",
-      sql`${table.outputFormat} IN ('jpg', 'png', 'webp', 'mp4')`,
-    ),
-    check(
-      "results_file_size_positive",
-      sql`${table.fileSizeBytes} > 0`,
-    ),
-    check(
-      "results_thumbnail_size_nonnegative",
-      sql`${table.thumbnailSizeBytes} >= 0`,
-    ),
-    check(
-      "results_status_valid",
-      sql`${table.status} IN ('pending_upload', 'ready', 'expired', 'deleted')`,
-    ),
-  ],
-);
-
 export const schema = {
   user,
   session,
@@ -369,5 +284,4 @@ export const schema = {
   profiles,
   watermarks,
   userSettings,
-  results,
 };

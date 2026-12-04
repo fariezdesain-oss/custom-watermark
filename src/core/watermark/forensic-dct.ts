@@ -22,7 +22,7 @@ const CODE_TO_PROTECTION: Record<number, WatermarkProtectionLevel> = {
 };
 
 const DELTA_BY_LEVEL: Record<WatermarkProtectionLevel, number> = {
-  standard: 22,
+  standard: 16,
   "anti-ai": 26,
   max: 32,
 };

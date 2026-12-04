@@ -14,7 +14,7 @@ import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
 import { HeroMotionGraphCard } from "./HeroMotionGraphCard";
 import { SakugaButton } from "@/components/sakuga/SakugaButton";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
-import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, RESULT_RETENTION_DAYS, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
+import { MAX_IMAGE_UPLOAD_BYTES, MAX_PRESET_COUNT, USER_STORAGE_QUOTA_BYTES } from "@/core/constants";
 
 export interface LandingViewProps {
   isAuthenticated: boolean;
@@ -24,7 +24,7 @@ const WORKFLOW_STEPS = [
   {
     num: "01",
     title: "Masuk atau Daftar",
-    desc: "Klik tombol Mulai menuju halaman Masuk, atau buat akun baru lewat email maupun Google agar preset dan riwayat tersimpan rapi.",
+    desc: "Klik tombol Mulai menuju halaman Masuk, atau buat akun baru lewat email maupun Google agar preset dan pengaturan tersimpan rapi.",
   },
   {
     num: "02",
@@ -38,8 +38,8 @@ const WORKFLOW_STEPS = [
   },
   {
     num: "04",
-    title: "Export & Simpan",
-    desc: "Unduh hasil JPG, PNG, WebP, atau video MP4 durasi penuh langsung ke perangkat, dan simpan ke riwayat akun selama 30 hari.",
+    title: "Export Lokal",
+    desc: "Unduh hasil JPG, PNG, WebP, atau video MP4 durasi penuh langsung ke perangkat Anda tanpa antrean server.",
   },
 ] as const;
 
@@ -264,7 +264,7 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
               </ScrollWordHeading>
               <p className="mt-2 mb-5 text-sm text-[var(--vk-color-muted)]">
                 Setiap akun mendapatkan ruang penyimpanan privat terisolasi
-                untuk preset dan riwayat hasil dengan batas kuota yang
+                untuk koleksi preset watermark dengan batas kuota yang
                 transparan.
               </p>
 
@@ -274,15 +274,9 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                   <strong className="cel-mono shrink-0 text-right">{maxUploadMb} MB / file</strong>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
-                  <span>Kuota simpan privat akun</span>
+                  <span>Kuota simpan preset akun</span>
                   <strong className="cel-mono shrink-0 text-right">
                     {quotaMb} MB / {MAX_PRESET_COUNT} preset
-                  </strong>
-                </div>
-                <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-2.5 text-sm">
-                  <span>Masa simpan riwayat hasil</span>
-                  <strong className="cel-mono shrink-0 text-right">
-                    {RESULT_RETENTION_DAYS} hari otomatis
                   </strong>
                 </div>
               </div>
@@ -299,10 +293,10 @@ export function LandingView({ isAuthenticated }: LandingViewProps) {
                   variant="secondary"
                   className="w-full sm:w-auto"
                   onClick={() =>
-                    router.push(isAuthenticated ? "/history" : "/register")
+                    router.push(isAuthenticated ? "/presets" : "/register")
                   }
                 >
-                  {isAuthenticated ? "Lihat Riwayat" : "Buat Akun Baru"}
+                  {isAuthenticated ? "Kelola Preset Saya" : "Buat Akun Baru"}
                 </SakugaButton>
               </div>
             </CelMotionCard>

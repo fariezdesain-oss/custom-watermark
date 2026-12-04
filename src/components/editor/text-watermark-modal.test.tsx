@@ -72,6 +72,12 @@ describe("TextWatermarkModal (Task 5)", () => {
     });
     fireEvent.click(expandBtn);
     expect(fontGroup.querySelectorAll("button").length).toBe(30);
+    // Scroll cap belongs on the outer wrapper, not directly on the CSS grid group, so tall mobile buttons never clip.
+    expect(fontGroup.className).not.toContain("max-h-60");
+    expect(fontGroup.parentElement?.className).toContain("overflow-y-auto");
+    const outfitBtn = screen.getByRole("button", { name: /Outfit Sleek/i });
+    expect(outfitBtn.className).toContain("h-auto");
+    expect(outfitBtn.className).toContain("overflow-hidden");
 
     fireEvent.click(screen.getByRole("button", { name: /Editorial Miring/i }));
     fireEvent.click(screen.getByRole("radio", { name: /Gradasi/i }));

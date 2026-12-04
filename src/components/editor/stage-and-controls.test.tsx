@@ -282,6 +282,16 @@ describe("InteractiveWatermarkStage & WatermarkControlsPanel (T-010)", () => {
       }),
     );
 
+    const stdBtn = screen.getByRole("button", { name: "Standar" });
+    fireEvent.click(stdBtn);
+    expect(onCommit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        protectionLevel: "standard",
+        forensicEnabled: false,
+        forensicResizeResistant: false,
+      }),
+    );
+
     const zoneHopBtn = screen.getByRole("button", { name: "Pindah Zona" });
     fireEvent.click(zoneHopBtn);
     expect(onCommit).toHaveBeenCalledWith(
@@ -387,5 +397,56 @@ describe("InteractiveWatermarkStage & WatermarkControlsPanel (T-010)", () => {
       window.matchMedia = origMatchMedia;
       cleanup();
     }
+  });
+
+  it("resets watermark position and rotation to defaultPositionConfig instead of hardcoded bottom-right", () => {
+    const onInput = vi.fn();
+    const onCommit = vi.fn();
+
+    render(
+      <InteractiveWatermarkStage
+        media={null}
+        watermark={null}
+        config={{
+          ...DEFAULT_WATERMARK_CONFIG,
+          positionPreset: "top-left",
+          xRatio: 0.15,
+          yRatio: 0.15,
+          rotationDeg: 35,
+          opacity: 60,
+        }}
+        defaultPositionConfig={{
+          positionPreset: "center",
+          xRatio: 0.5,
+          yRatio: 0.5,
+          rotationDeg: 15,
+        }}
+        zoomPercent={100}
+        onZoomChange={vi.fn()}
+        onConfigInput={onInput}
+        onConfigCommit={onCommit}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset Posisi" }));
+
+    expect(onInput).toHaveBeenCalledWith(
+      expect.objectContaining({
+        positionPreset: "center",
+        xRatio: 0.5,
+        yRatio: 0.5,
+        rotationDeg: 15,
+        opacity: 60,
+      }),
+    );
+    expect(onCommit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        positionPreset: "center",
+        xRatio: 0.5,
+        yRatio: 0.5,
+        rotationDeg: 15,
+      }),
+    );
+    cleanup();
   });
 });

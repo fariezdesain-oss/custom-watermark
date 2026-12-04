@@ -452,13 +452,13 @@ export function PresetsWorkspace() {
                       href={`/editor?preset=${item.id}`}
                       className="inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-primary)] px-3 py-1.5 text-center text-xs font-extrabold leading-tight text-[#1D1A4A] no-underline shadow-[2px_2px_0_var(--sk-soft)]"
                     >
-                      Pakai di Editor
+                      Editor Gambar
                     </Link>
                     <Link
                       href={`/editor/video?preset=${item.id}`}
                       className="inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline"
                     >
-                      Video
+                      Editor Video
                     </Link>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -549,7 +549,7 @@ export function PresetsWorkspace() {
             <span>Tetapkan langsung sebagai preset default editor</span>
           </label>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+          <div className="sakuga-modal-actions grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 pt-2 sm:flex sm:flex-nowrap sm:items-center sm:justify-end sm:gap-2.5">
             <SakugaButton
               variant="secondary"
               className="sakuga-btn-mini"
@@ -593,7 +593,7 @@ export function PresetsWorkspace() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+          <div className="sakuga-modal-actions grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 pt-2 sm:flex sm:flex-nowrap sm:items-center sm:justify-end sm:gap-2.5">
             <SakugaButton
               variant="secondary"
               className="sakuga-btn-mini"
@@ -618,22 +618,21 @@ export function PresetsWorkspace() {
       <CelModal
         open={Boolean(deleteTarget)}
         title="Hapus Preset Watermark?"
-        description="Preset yang dihapus akan dihilangkan permanen dari akun dan object storage privat."
+        description="Preset yang dihapus akan dihilangkan permanen dari akun Anda."
         onClose={() => !modalBusy && setDeleteTarget(null)}
       >
         <div className="grid gap-4">
           <p className="text-sm">
             Anda akan menghapus preset{" "}
-            <strong>{deleteTarget?.name ?? ""}</strong>. Riwayat hasil ekspor
-            yang sudah pernah dibuat tetap aman.
+            <strong>{deleteTarget?.name ?? ""}</strong> dari koleksi akun.
           </p>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 pt-2 sm:flex sm:flex-nowrap sm:items-center sm:justify-end sm:gap-2.5">
             <button
               type="button"
               disabled={modalBusy}
               onClick={() => setDeleteTarget(null)}
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-4 text-xs font-bold"
             >
               Batal
             </button>
@@ -641,7 +640,7 @@ export function PresetsWorkspace() {
               type="button"
               disabled={modalBusy}
               onClick={() => void handleConfirmDelete()}
-              className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-4 text-xs font-extrabold text-[var(--vk-color-danger-contrast)]"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-4 text-xs font-extrabold text-[var(--vk-color-danger-contrast)] sm:w-auto"
             >
               {modalBusy ? "Menghapus..." : "Hapus Preset"}
             </button>

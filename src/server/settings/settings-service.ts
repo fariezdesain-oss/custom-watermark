@@ -20,12 +20,12 @@ import {
 } from "@/core/domain/settings-mapper";
 import {
   exportImageFormatSchema,
+  parseWatermarkConfigParam,
   watermarkModeSchema,
   watermarkPositionPresetSchema,
   type WatermarkConfig,
 } from "@/core/domain/watermark-config";
 import { settingsToWatermarkConfig } from "@/core/domain/settings-mapper";
-import { parseWatermarkConfigParam } from "@/lib/results-client";
 import { ensureUserProfileAndSettings } from "@/server/auth/provision";
 import {
   requireAuthenticatedUser,
@@ -59,7 +59,6 @@ export const patchSettingsSchema = z
       .max(80, "Nama tampilan maksimal 80 karakter.")
       .optional(),
     theme: z.enum(["light", "dark", "system"]).optional(),
-    auto_save_results: z.boolean().optional(),
     default_watermark_id: z
       .string()
       .uuid("ID preset default tidak valid.")
@@ -131,7 +130,6 @@ function serializeSettingsRow(
   return {
     theme:
       row.theme === "light" || row.theme === "dark" ? row.theme : "system",
-    auto_save_results: Boolean(row.autoSaveResults),
     default_watermark_id: row.defaultWatermarkId ?? null,
     default_mode: row.defaultMode === "tiling" ? "tiling" : "single",
     default_position_preset:
@@ -222,8 +220,8 @@ export async function resolveEditorBootstrap(
   dbClient: Database = getDb(),
 ): Promise<{
   initialConfig?: WatermarkConfig;
+  accountDefaultConfig?: WatermarkConfig;
   initialPresetId: string | null;
-  autoSaveResults: boolean;
   quotaSummaryLabel?: string;
   defaultOwnerTag: string;
 }> {
@@ -233,19 +231,19 @@ export async function resolveEditorBootstrap(
   const defaultOwnerTag = deriveDefaultOwnerTag(sessionUser);
 
   let initialConfig: WatermarkConfig | undefined = queryConfig;
+  let accountDefaultConfig: WatermarkConfig | undefined;
   let initialPresetId: string | null = queryPresetId;
-  let autoSaveResults = false;
   let quotaSummaryLabel: string | undefined;
 
   try {
     const snapshot = await loadAccountSettingsSnapshot(sessionUser, dbClient);
+    accountDefaultConfig = settingsToWatermarkConfig(snapshot.settings);
     if (!initialConfig) {
-      initialConfig = settingsToWatermarkConfig(snapshot.settings);
+      initialConfig = accountDefaultConfig;
     }
     if (!initialPresetId && snapshot.settings.default_watermark_id) {
       initialPresetId = snapshot.settings.default_watermark_id;
     }
-    autoSaveResults = snapshot.settings.auto_save_results;
     const usedMb = (snapshot.usage.used_bytes / (1024 * 1024)).toFixed(1);
     const maxMb = Math.round(snapshot.usage.storage_quota_bytes / (1024 * 1024));
     quotaSummaryLabel = `Kuota: ${usedMb} / ${maxMb} MB`;
@@ -255,8 +253,8 @@ export async function resolveEditorBootstrap(
 
   return {
     initialConfig,
+    accountDefaultConfig,
     initialPresetId,
-    autoSaveResults,
     quotaSummaryLabel,
     defaultOwnerTag,
   };
@@ -343,9 +341,6 @@ export async function handlePatchSettings(
     };
 
     if (parsed.theme !== undefined) settingsUpdate.theme = parsed.theme;
-    if (parsed.auto_save_results !== undefined) {
-      settingsUpdate.autoSaveResults = parsed.auto_save_results;
-    }
     if (parsed.default_watermark_id !== undefined) {
       settingsUpdate.defaultWatermarkId = parsed.default_watermark_id;
     }

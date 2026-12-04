@@ -75,8 +75,15 @@ describe("PresetsWorkspace (T-016)", () => {
       const addButton = screen.getByText("+ Tambah Preset").closest("sakuga-button");
       expect(addButton).not.toBeNull();
       expect(addButton?.hasAttribute("disabled")).toBe(false);
-      const useInEditor = screen.getByRole("link", { name: "Pakai di Editor" });
-      expect(useInEditor.parentElement?.className).toContain("grid-cols-2");
+      const useInEditor = document.querySelector(
+        'a[href="/editor?preset=preset-1"]',
+      );
+      expect(useInEditor?.textContent?.trim()).toBe("Editor Gambar");
+      expect(useInEditor?.parentElement?.className).toContain("grid-cols-2");
+      const cardVideoLink = useInEditor?.parentElement?.querySelector(
+        'a[href="/editor/video?preset=preset-1"]',
+      );
+      expect(cardVideoLink?.textContent?.trim()).toBe("Editor Video");
 
       fireEvent.click(addButton!);
       const submitBtn = screen.getByText("Simpan Preset").closest("sakuga-button");

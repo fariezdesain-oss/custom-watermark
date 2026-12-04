@@ -169,7 +169,7 @@ export function ModalFooterActions({
   onCancel: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+    <div className="sakuga-modal-actions grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 pt-1 sm:flex sm:flex-nowrap sm:items-center sm:justify-end sm:gap-2.5">
       <SakugaButton
         variant="secondary"
         className="sakuga-btn-mini"
@@ -225,15 +225,21 @@ export function CollapsibleFontStyleGrid<T extends { id: string }>({
   const visibleItems = expanded || !hasMore ? items : topItems;
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       <div
-        role="group"
-        aria-label={groupLabel}
-        className={`grid gap-2 ${columnsClassName} ${
-          expanded ? "max-h-60 overflow-y-auto p-0.5" : ""
-        }`}
+        className={
+          expanded
+            ? "max-h-64 min-w-0 overflow-y-auto overflow-x-hidden p-0.5 pr-1"
+            : "min-w-0"
+        }
       >
-        {visibleItems.map((item) => renderItem(item))}
+        <div
+          role="group"
+          aria-label={groupLabel}
+          className={`grid min-w-0 gap-2 ${columnsClassName}`}
+        >
+          {visibleItems.map((item) => renderItem(item))}
+        </div>
       </div>
       {hasMore ? (
         <button

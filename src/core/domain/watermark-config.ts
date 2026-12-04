@@ -149,3 +149,22 @@ export function validateWatermarkImageFile(file: {
   }
   return { valid: true };
 }
+
+/**
+ * Parses an optional URL-encoded JSON `config` query parameter into a validated `WatermarkConfig`.
+ */
+export function parseWatermarkConfigParam(
+  raw?: string | null,
+): WatermarkConfig | undefined {
+  if (!raw) return undefined;
+  try {
+    const decoded = raw.toLowerCase().startsWith("%7b")
+      ? decodeURIComponent(raw)
+      : raw;
+    const json = JSON.parse(decoded) as unknown;
+    const parsed = watermarkConfigSchema.safeParse(json);
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}

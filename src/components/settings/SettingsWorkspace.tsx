@@ -25,7 +25,6 @@ import {
 } from "@/components/sakuga/SakugaButton";
 import { SakugaThemeToggle } from "@/components/sakuga/SakugaToggle";
 import {
-  RESULT_RETENTION_DAYS,
   WATERMARK_MARGIN_MAX,
   WATERMARK_MARGIN_MIN,
   WATERMARK_OPACITY_MAX,
@@ -178,7 +177,6 @@ export function SettingsWorkspace({
         default_rotation_deg: formState.default_rotation_deg,
         default_tile_spacing_percent: formState.default_tile_spacing_percent,
         default_image_format: formState.default_image_format,
-        auto_save_results: formState.auto_save_results,
         theme,
       });
 
@@ -192,6 +190,7 @@ export function SettingsWorkspace({
       setStatusMessage(
         "Pengaturan default watermark dan tema akun berhasil disimpan. Editor akan memuat nilai ini otomatis.",
       );
+      router.refresh();
     } catch (error) {
       setStatusState("error");
       setStatusMessage(
@@ -371,10 +370,10 @@ export function SettingsWorkspace({
                 </span>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3">
                   <span className="text-xs font-semibold text-[var(--vk-color-muted)]">
-                    Kuota File R2/B2
+                    Kuota Penyimpanan
                   </span>
                   <p className="cel-mono mt-1 text-sm font-extrabold">
                     {formatBytesMb(usage.used_bytes)} / {quotaTotalMb} MB
@@ -386,14 +385,6 @@ export function SettingsWorkspace({
                   </span>
                   <p className="cel-mono mt-1 text-sm font-extrabold">
                     {usage.preset_count} / {usage.max_presets} preset
-                  </p>
-                </div>
-                <div className="rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3">
-                  <span className="text-xs font-semibold text-[var(--vk-color-muted)]">
-                    Masa Retensi
-                  </span>
-                  <p className="cel-mono mt-1 text-sm font-extrabold">
-                    {RESULT_RETENTION_DAYS} hari
                   </p>
                 </div>
               </div>
@@ -696,25 +687,6 @@ export function SettingsWorkspace({
                     </select>
                   </div>
                 </div>
-
-                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-xs font-semibold">
-                  <input
-                    id="def-autosave"
-                    type="checkbox"
-                    checked={formState.auto_save_results}
-                    onChange={(event) =>
-                      setFormState((prev) => ({
-                        ...prev,
-                        auto_save_results: event.target.checked,
-                      }))
-                    }
-                    className="h-4 w-4 accent-[var(--sk-acc)]"
-                  />
-                  <span>
-                    Otomatis simpan ke Akun (Riwayat 30 hari) setiap export
-                    selesai
-                  </span>
-                </label>
 
                 <div className="flex justify-stretch pt-1 sm:justify-end">
                   <SakugaButton

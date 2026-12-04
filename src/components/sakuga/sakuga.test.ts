@@ -48,6 +48,11 @@ describe("Anime Cel-Shaded & Sakuga VFX foundation (T-002)", () => {
     expect(css).toContain("prefers-reduced-motion: reduce");
     expect(css).toContain('sakuga-button[data-full="true"]::part(button)');
     expect(css).toContain("sakuga-button.sakuga-btn-compact::part(button)");
+    expect(css).toContain(".sakuga-toggle-full-box");
+    expect(css).toContain(".sakuga-toggle-stage-balanced");
+    expect(css).toContain("@keyframes sakuga-sun-pop");
+    expect(css).toContain("@keyframes sakuga-moon-swing");
+    expect(css).not.toContain("infinite");
     expect(css).not.toContain("\u2014");
   });
 });

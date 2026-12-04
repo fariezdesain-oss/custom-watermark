@@ -58,6 +58,8 @@ describe("Self-hosted FFmpeg.wasm bundle & FfmpegVideoEngine (T-012)", () => {
       "[1:v][0:v]scale2ref[wm][base];[base][wm]overlay=0:0:format=auto,scale=trunc(iw/2)*2:trunc(ih/2)*2[vout]",
     );
     expect(args).toContain("[vout]");
+    expect(args).toContain("-crf");
+    expect(args).toContain("18");
     expect(args).not.toContain("0:v:0");
     expect(args).toContain("output.mp4");
 

@@ -17,7 +17,7 @@ import {
   type AppTheme,
 } from "@/lib/theme-storage";
 
-const AUTHENTICATED_PREFIXES = ["/editor", "/presets", "/history", "/settings"];
+const AUTHENTICATED_PREFIXES = ["/editor", "/presets", "/settings"];
 
 export const THEME_INIT_SCRIPT = `(function(){try{var k=${JSON.stringify(THEME_STORAGE_KEY)};var t=window.localStorage.getItem(k);var v=(t==='light'||t==='dark'||t==='system')?t:'system';var d=document.documentElement;d.dataset.theme=v;var dark=(v==='dark')||(v==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);d.style.colorScheme=dark?'dark':'light';}catch(e){}})();`;
 

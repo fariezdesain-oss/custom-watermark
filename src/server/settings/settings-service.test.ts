@@ -7,6 +7,7 @@ import { ApiHttpError } from "@/server/http/api-response";
 import {
   handleGetSettings,
   handlePatchSettings,
+  resolveEditorBootstrap,
   type SettingsServiceDeps,
 } from "./settings-service";
 
@@ -30,7 +31,6 @@ function createSettingsHarness(initialUserId: string | null = "usr_settings") {
     {
       userId: string;
       theme: string;
-      autoSaveResults: boolean;
       defaultWatermarkId: string | null;
       defaultMode: string;
       defaultPositionPreset: string;
@@ -81,7 +81,6 @@ function createSettingsHarness(initialUserId: string | null = "usr_settings") {
               settingsStore.set(uid, {
                 userId: uid,
                 theme: "system",
-                autoSaveResults: false,
                 defaultWatermarkId: null,
                 defaultMode: "single",
                 defaultPositionPreset: "bottom-right",
@@ -109,9 +108,6 @@ function createSettingsHarness(initialUserId: string | null = "usr_settings") {
           }
           if (shape && "count" in shape && "bytes" in shape) {
             return createWhereResult(() => [{ count: 1, bytes: 2048 }]);
-          }
-          if (shape && "bytes" in shape) {
-            return createWhereResult(() => [{ bytes: 4096 }]);
           }
           if (shape && "id" in shape && Object.keys(shape).length === 1) {
             return createWhereResult(() => {
@@ -141,7 +137,7 @@ function createSettingsHarness(initialUserId: string | null = "usr_settings") {
             const prof = profileStore.get(uid);
             if (prof) prof.displayName = patch.displayName as string | null;
           }
-          if ("theme" in patch || "defaultMode" in patch || "autoSaveResults" in patch || "defaultOpacity" in patch) {
+          if ("theme" in patch || "defaultMode" in patch || "defaultOpacity" in patch) {
             const st = settingsStore.get(uid);
             if (st) {
               Object.assign(st, patch);
@@ -224,7 +220,6 @@ describe("settings-service (/api/settings) T-019", () => {
         body: JSON.stringify({
           display_name: "Rina Studio Baru",
           theme: "dark",
-          auto_save_results: true,
           default_mode: "tiling",
           default_position_preset: "center",
           default_scale_percent: 30,
@@ -242,7 +237,6 @@ describe("settings-service (/api/settings) T-019", () => {
     };
     expect(updated.profile.display_name).toBe("Rina Studio Baru");
     expect(updated.settings.theme).toBe("dark");
-    expect(updated.settings.auto_save_results).toBe(true);
 
     const editorConfig = settingsToWatermarkConfig(updated.settings);
     expect(editorConfig.mode).toBe("tiling");
@@ -274,7 +268,6 @@ describe("settings-service (/api/settings) T-019", () => {
 
     const zeroConfig = settingsToWatermarkConfig({
       theme: "system",
-      auto_save_results: false,
       default_watermark_id: null,
       default_mode: "single",
       default_position_preset: "custom",
@@ -318,5 +311,36 @@ describe("settings-service (/api/settings) T-019", () => {
       deps,
     );
     expect(outOfRangeRes.status).toBe(400);
+  });
+
+  it("returns accountDefaultConfig from resolveEditorBootstrap so Reset Posisi honors saved center preset even with URL config", async () => {
+    const { deps } = createSettingsHarness("usr_center");
+
+    await handlePatchSettings(
+      new Request("http://localhost:3000/api/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          default_mode: "single",
+          default_position_preset: "center",
+          default_rotation_deg: 18,
+        }),
+      }),
+      deps,
+    );
+
+    const bootstrap = await resolveEditorBootstrap(
+      {
+        id: "usr_center",
+        email: "usr_center@studio.id",
+        displayName: "Center Studio",
+        image: null,
+      },
+      { config: JSON.stringify({ positionPreset: "top-left", xRatio: 0.1, yRatio: 0.1 }) },
+      deps.db,
+    );
+
+    expect(bootstrap.initialConfig?.positionPreset).toBe("top-left");
+    expect(bootstrap.accountDefaultConfig?.positionPreset).toBe("center");
+    expect(bootstrap.accountDefaultConfig?.rotationDeg).toBe(18);
   });
 });

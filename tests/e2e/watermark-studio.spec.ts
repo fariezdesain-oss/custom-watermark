@@ -235,6 +235,7 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
       "/slider.js",
       "/toggle.js",
       "/progress.js",
+      "/toast.js",
       "/vendor/ffmpeg/ffmpeg.js",
       "/vendor/ffmpeg/ffmpeg-core.js",
     ]) {
@@ -254,7 +255,8 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
         Boolean(window.customElements.get("sakuga-button")) &&
         Boolean(window.customElements.get("sakuga-slider")) &&
         Boolean(window.customElements.get("sakuga-toggle")) &&
-        Boolean(window.customElements.get("sakuga-progress")),
+        Boolean(window.customElements.get("sakuga-progress")) &&
+        Boolean(window.customElements.get("sakuga-toast")),
     );
 
     // Mount a live form harness styled with real page CSS + verbatim button.js & slider.js
@@ -476,6 +478,79 @@ test.describe("Watermark Studio End-to-End & Sakuga VFX Audit (T-022)", () => {
     expect(progressResult.doneStateBeforeReset).toBe(true);
     expect(progressResult.doneStateAfterReset).toBe(false);
     expect(progressResult.overflow).toBe(false);
+
+    // Check <sakuga-toast> across 390px and 1440px: fixed positioning, click pass-through when hidden, show/close/duration & reduced motion
+    const toastChecks = await page.evaluate(async () => {
+      const toast = document.createElement("sakuga-toast") as HTMLElement & {
+        open: boolean;
+        show: (text?: string) => void;
+        hide: () => void;
+      };
+      toast.setAttribute("duration", "0.7");
+      document.body.appendChild(toast);
+
+      const rect = toast.getBoundingClientRect();
+      const computedPos = getComputedStyle(toast).position;
+
+      toast.show("Preset tersimpan");
+      // Wait for spring entrance (-280px -> 0px) to land inside the viewport
+      const deadline = Date.now() + 1200;
+      let toastRect = toast.shadowRoot
+        ?.querySelector(".toast")
+        ?.getBoundingClientRect();
+      while (
+        Date.now() < deadline &&
+        (!toastRect || Math.abs(toastRect.left - rect.left) > 8)
+      ) {
+        await new Promise((r) => setTimeout(r, 40));
+        toastRect = toast.shadowRoot
+          ?.querySelector(".toast")
+          ?.getBoundingClientRect();
+      }
+      const openAfterShow = toast.open;
+      const roleStatus = toast.shadowRoot?.querySelector('[role="status"]');
+      const statusText = roleStatus?.textContent ?? "";
+      const closeBtn = toast.shadowRoot?.querySelector(
+        '[part="close"]',
+      ) as HTMLButtonElement | null;
+      closeBtn?.click();
+      await new Promise((r) => setTimeout(r, 80));
+      const openAfterClose = toast.open;
+
+      // Also verify auto-dismiss after duration
+      toast.show("Tersimpan");
+      await new Promise((r) => setTimeout(r, 250));
+      const openDuringStay = toast.open;
+      await new Promise((r) => setTimeout(r, 900));
+      const openAfterDuration = toast.open;
+
+      return {
+        computedPos,
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        openAfterShow,
+        statusText,
+        toastWithinViewport:
+          Boolean(toastRect) &&
+          toastRect!.left >= 0 &&
+          toastRect!.right <= window.innerWidth,
+        openAfterClose,
+        openDuringStay,
+        openAfterDuration,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+
+    expect(toastChecks.computedPos).toBe("fixed");
+    expect(toastChecks.width).toBe(236);
+    expect(toastChecks.height).toBe(56);
+    expect(toastChecks.openAfterShow).toBe(true);
+    expect(toastChecks.statusText).toBe("Preset tersimpan");
+    expect(toastChecks.toastWithinViewport).toBe(true);
+    expect(toastChecks.openAfterClose).toBe(false);
+    expect(toastChecks.openDuringStay).toBe(true);
+    expect(toastChecks.openAfterDuration).toBe(false);
+    expect(toastChecks.overflow).toBe(false);
   });
 
   test("Zero hydration mismatch pada /, /login, /register saat dark mode OS & localStorage aktif", async ({

@@ -233,6 +233,21 @@ export function useWatermarkSourceController(
     setActivePresetId(presetId);
   }, []);
 
+  const clearActiveAsset = useCallback(() => {
+    ++loadEpochRef.current;
+    presetAbortRef.current?.abort();
+    if (wmUrlRef.current) {
+      URL.revokeObjectURL(wmUrlRef.current);
+      wmUrlRef.current = null;
+    }
+    setActivePresetId(null);
+    setActiveSourceKind(null);
+    setWatermarkBlob(null);
+    setWatermarkPreview(null);
+    setTextModalOpen(false);
+    setSignatureModalOpen(false);
+  }, []);
+
   const openTextModal = useCallback(() => {
     setSignatureModalOpen(false);
     setTextModalOpen(true);
@@ -270,5 +285,6 @@ export function useWatermarkSourceController(
     handleApplySignatureAsset,
     openEditActiveGenerated,
     markPresetActivated,
+    clearActiveAsset,
   };
 }

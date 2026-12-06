@@ -1,4 +1,4 @@
-const APP_SHELL_CACHE = "wm-studio-shell-v5";
+const APP_SHELL_CACHE = "wm-studio-shell-v6";
 const FFMPEG_VENDOR_CACHE = "wm-studio-ffmpeg-vendor-v1";
 const VALID_CACHES = new Set([APP_SHELL_CACHE, FFMPEG_VENDOR_CACHE]);
 
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
   "/slider.js",
   "/toggle.js",
   "/progress.js",
+  "/toast.js",
   "/favicon.ico",
   "/images/kumo-papercut-light.jpg",
   "/images/kumo-papercut-dark.jpg",

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   AlertTriangle,
@@ -99,6 +99,7 @@ export function VideoEditorWorkspace({
   initialPresetId = null,
   defaultOwnerTag = "",
 }: VideoEditorWorkspaceProps) {
+  const router = useRouter();
   const { theme, toggleLightDark } = useStudioTheme();
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
@@ -432,12 +433,20 @@ export function VideoEditorWorkspace({
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Cek Forensik</span>
             </button>
-            <Link
-              href="/editor"
-              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
+            <SakugaButton
+              variant="secondary"
+              compact
+              onClick={() => router.push("/editor")}
             >
               Kembali ke Editor Gambar
-            </Link>
+            </SakugaButton>
+            <SakugaButton
+              variant="secondary"
+              compact
+              onClick={() => router.push("/settings")}
+            >
+              Default Akun
+            </SakugaButton>
           </div>
         </div>
 

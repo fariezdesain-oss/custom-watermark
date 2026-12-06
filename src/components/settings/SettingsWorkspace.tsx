@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -283,12 +282,13 @@ export function SettingsWorkspace({
             </p>
           </div>
 
-          <Link
-            href="/presets"
-            className="inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-4 text-xs font-extrabold text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)]"
+          <SakugaButton
+            variant="secondary"
+            compact
+            onClick={() => router.push("/presets")}
           >
             Kelola Preset Watermark
-          </Link>
+          </SakugaButton>
         </div>
 
         {loading ? (

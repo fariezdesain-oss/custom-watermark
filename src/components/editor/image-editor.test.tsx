@@ -4,6 +4,10 @@ import { ImageEditorWorkspace } from "./ImageEditorWorkspace";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/editor",
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+  }),
 }));
 
 describe("ImageEditorWorkspace (T-011)", () => {
@@ -16,6 +20,9 @@ describe("ImageEditorWorkspace (T-011)", () => {
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain("<sakuga-slider");
     expect(html).toContain("<sakuga-button");
+    expect(html).toContain("Buka Editor Video");
+    expect(html).toContain("Default Akun");
+    expect(html).toContain("sakuga-btn-compact");
     expect(html).toContain("Export &amp; Download Gambar");
     expect(html).toContain('value="png"');
     expect(html).toContain('value="jpg"');

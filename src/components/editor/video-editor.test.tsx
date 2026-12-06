@@ -4,6 +4,10 @@ import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/editor/video",
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+  }),
 }));
 
 describe("VideoEditorWorkspace (T-013)", () => {
@@ -24,6 +28,9 @@ describe("VideoEditorWorkspace (T-013)", () => {
     expect(html).toContain('data-state="warning"');
     expect(html).toContain("<sakuga-slider");
     expect(html).toContain("<sakuga-button");
+    expect(html).toContain("Kembali ke Editor Gambar");
+    expect(html).toContain("Default Akun");
+    expect(html).toContain("sakuga-btn-compact");
     expect(html).not.toContain("Simpan ke Akun");
     expect(html).not.toContain("Kuota:");
     expect(html).not.toContain("Riwayat");

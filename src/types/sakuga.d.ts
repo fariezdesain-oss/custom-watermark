@@ -26,6 +26,12 @@ export interface SakugaProgressElement extends HTMLElement {
   reset: () => void;
 }
 
+export interface SakugaToastElement extends HTMLElement {
+  readonly open: boolean;
+  show: (text?: string) => void;
+  hide: () => void;
+}
+
 type CustomElementProps<T extends HTMLElement> = DetailedHTMLProps<
   HTMLAttributes<T>,
   T
@@ -62,6 +68,10 @@ declare module "react" {
         label?: string;
         value?: string | number;
         "done-label"?: string;
+      };
+      "sakuga-toast": CustomElementProps<SakugaToastElement> & {
+        duration?: string | number;
+        message?: string;
       };
     }
   }

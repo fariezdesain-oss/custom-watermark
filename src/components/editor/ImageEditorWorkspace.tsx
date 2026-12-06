@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -68,6 +68,7 @@ export function ImageEditorWorkspace({
   initialPresetId = null,
   defaultOwnerTag = "",
 }: ImageEditorWorkspaceProps) {
+  const router = useRouter();
   const { theme, toggleLightDark } = useStudioTheme();
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
   const exportBtnRef = useRef<SakugaButtonHandle | null>(null);
@@ -258,18 +259,20 @@ export function ImageEditorWorkspace({
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Cek Forensik</span>
             </button>
-            <Link
-              href="/editor/video"
-              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
+            <SakugaButton
+              variant="secondary"
+              compact
+              onClick={() => router.push("/editor/video")}
             >
               Buka Editor Video
-            </Link>
-            <Link
-              href="/settings"
-              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] px-3.5 py-1.5 text-center text-xs font-bold leading-tight text-[var(--vk-color-text)] no-underline shadow-[3px_3px_0_var(--sk-soft)] sm:flex-initial"
+            </SakugaButton>
+            <SakugaButton
+              variant="secondary"
+              compact
+              onClick={() => router.push("/settings")}
             >
               Default Akun
-            </Link>
+            </SakugaButton>
           </div>
         </div>
 

@@ -74,6 +74,20 @@ export function CelModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      const dialogs = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[role="dialog"][aria-modal="true"]',
+        ),
+      );
+      const topmostDialog = dialogs[dialogs.length - 1];
+      if (
+        topmostDialog &&
+        cardRef.current &&
+        !topmostDialog.contains(cardRef.current)
+      ) {
+        return;
+      }
+
       if (event.key === "Escape") {
         onClose();
         return;

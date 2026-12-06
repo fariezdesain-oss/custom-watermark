@@ -90,5 +90,25 @@ describe("CelModal accessibility and sizing (Task 3)", () => {
     expect(sidebar.contains(dialog)).toBe(false);
     expect(dialog.parentElement).toBe(document.body);
   });
+
+  it("closes only the topmost stacked modal when Escape is pressed", () => {
+    const onCloseParent = vi.fn();
+    const onCloseChild = vi.fn();
+
+    render(
+      <>
+        <CelModal open title="Modal Induk" onClose={onCloseParent}>
+          <p>Induk</p>
+        </CelModal>
+        <CelModal open title="Modal Anak" onClose={onCloseChild}>
+          <p>Anak</p>
+        </CelModal>
+      </>,
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onCloseChild).toHaveBeenCalledTimes(1);
+    expect(onCloseParent).not.toHaveBeenCalled();
+  });
 });
 

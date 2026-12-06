@@ -16,19 +16,20 @@ import {
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
 } from "react";
+import { WatermarkSourceControls } from "@/components/editor/WatermarkSourceControls";
+import { useWatermarkSourceController } from "@/components/editor/useWatermarkSourceController";
 import { CelModal } from "@/components/layout/CelModal";
 import { StudioTopbar } from "@/components/layout/StudioTopbar";
 import { CelMotionCard } from "@/components/motion/CelMotionCard";
 import { ScrollWordHeading } from "@/components/motion/ScrollWordHeading";
+import { SakugaButton } from "@/components/sakuga/SakugaButton";
 import {
-  SakugaButton,
-  type SakugaButtonHandle,
-} from "@/components/sakuga/SakugaButton";
+  SakugaToast,
+  type SakugaToastHandle,
+} from "@/components/sakuga/SakugaToast";
 import { MAX_PRESET_COUNT } from "@/core/constants";
-import { validateWatermarkImageFile } from "@/core/domain/watermark-config";
 import {
   fetchUserPresetsClient,
   uploadWatermarkPresetClient,
@@ -44,12 +45,20 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+const PREVIEW_CHECKERBOARD_STYLE = {
+  backgroundColor: "var(--stage-checker-bg)",
+  backgroundImage:
+    "linear-gradient(45deg, var(--stage-checker-tile) 25%, transparent 25%), linear-gradient(-45deg, var(--stage-checker-tile) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--stage-checker-tile) 75%), linear-gradient(-45deg, transparent 75%, var(--stage-checker-tile) 75%)",
+  backgroundSize: "20px 20px",
+  backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
+} as const;
+
 /**
  * Interactive Preset Manager at `/presets` with 3 separate modals (Add, Rename, Confirm Delete).
  */
 export function PresetsWorkspace() {
   const { theme, toggleLightDark } = useStudioTheme();
-  const addBtnRef = useRef<SakugaButtonHandle | null>(null);
+  const toastRef = useRef<SakugaToastHandle | null>(null);
 
   const [items, setItems] = useState<ClientPresetItem[]>([]);
   const [usage, setUsage] = useState<ClientQuotaUsage>({
@@ -67,9 +76,32 @@ export function PresetsWorkspace() {
   // Modal 1: Add preset
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newFile, setNewFile] = useState<File | null>(null);
+  const [nameDirty, setNameDirty] = useState(false);
   const [newAsDefault, setNewAsDefault] = useState(false);
+  const [addModalError, setAddModalError] = useState<string | null>(null);
   const [modalBusy, setModalBusy] = useState(false);
+
+  const sourceController = useWatermarkSourceController({
+    onStatusReady: () => setAddModalError(null),
+    onStatusError: (message) => setAddModalError(message),
+  });
+
+  const suggestedPresetName = (sourceController.watermarkPreview?.name ?? "")
+    .replace(/\.[^.]+$/, "")
+    .replace(/^Tulisan:\s*/i, "")
+    .slice(0, 80);
+  const effectivePresetName = nameDirty
+    ? newName
+    : newName || suggestedPresetName;
+
+  const openAddModal = () => {
+    setNewName("");
+    setNameDirty(false);
+    setNewAsDefault(false);
+    setAddModalError(null);
+    sourceController.clearActiveAsset();
+    setAddOpen(true);
+  };
 
   // Modal 2: Rename preset
   const [renameTarget, setRenameTarget] = useState<ClientPresetItem | null>(null);
@@ -123,61 +155,37 @@ export function PresetsWorkspace() {
     };
   }, []);
 
-  const handleFilePick = (event: ChangeEvent<HTMLInputElement>) => {
-    const picked = event.target.files?.[0] ?? null;
-    if (!picked) {
-      setNewFile(null);
-      return;
-    }
-    const validation = validateWatermarkImageFile(picked);
-    if (!validation.valid) {
-      setFeedback({
-        type: "error",
-        message: validation.error ?? "File logo preset tidak valid.",
-      });
-      setNewFile(null);
-      return;
-    }
-    setNewFile(picked);
-    if (!newName.trim()) {
-      setNewName(picked.name.replace(/\.[^.]+$/, "").slice(0, 80));
-    }
-  };
-
   const handleCreatePreset = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!newFile || !newName.trim()) {
-      setFeedback({
-        type: "error",
-        message: "Isi nama preset dan pilih file logo PNG, JPG, atau WebP.",
-      });
+    const activeBlob = sourceController.watermarkBlob;
+    const trimmedName = effectivePresetName.trim();
+    if (!activeBlob || !trimmedName) {
+      setAddModalError(
+        "Pilih sumber watermark (logo, tulisan, atau tanda tangan) dan isi nama preset.",
+      );
       return;
     }
 
     setModalBusy(true);
+    setAddModalError(null);
     setFeedback(null);
     try {
-      const created = await uploadWatermarkPresetClient({
-        file: newFile,
-        name: newName,
+      await uploadWatermarkPresetClient({
+        file: activeBlob,
+        name: trimmedName,
         setAsDefault: newAsDefault,
       });
       setAddOpen(false);
       setNewName("");
-      setNewFile(null);
+      setNameDirty(false);
       setNewAsDefault(false);
-      addBtnRef.current?.done(1.6);
-      setFeedback({
-        type: "success",
-        message: `Preset "${created.name}" berhasil disimpan ke akun Anda.`,
-      });
+      sourceController.clearActiveAsset();
+      toastRef.current?.show("Preset tersimpan");
       await refreshList();
     } catch (error) {
-      setFeedback({
-        type: "error",
-        message:
-          error instanceof Error ? error.message : "Gagal mengunggah preset.",
-      });
+      setAddModalError(
+        error instanceof Error ? error.message : "Gagal mengunggah preset.",
+      );
     } finally {
       setModalBusy(false);
     }
@@ -307,11 +315,10 @@ export function PresetsWorkspace() {
           {!loading ? (
             <div className="flex w-full flex-col items-start gap-1 sm:w-auto sm:items-end">
               <SakugaButton
-                ref={addBtnRef}
                 variant="primary"
                 className="w-full sm:w-auto"
                 disabled={usage.preset_count >= usage.max_presets}
-                onClick={() => setAddOpen(true)}
+                onClick={openAddModal}
               >
                 + Tambah Preset
               </SakugaButton>
@@ -378,7 +385,7 @@ export function PresetsWorkspace() {
             </p>
             <SakugaButton
               variant="primary"
-              onClick={() => setAddOpen(true)}
+              onClick={openAddModal}
             >
               + Unggah Preset Baru
             </SakugaButton>
@@ -397,13 +404,7 @@ export function PresetsWorkspace() {
               >
                 <div
                   className="flex h-32 items-center justify-center overflow-hidden rounded-xl border-2 border-[var(--vk-color-border)] p-4"
-                  style={{
-                    backgroundColor: "#1D1A4A",
-                    backgroundImage:
-                      "linear-gradient(45deg, #27235E 25%, transparent 25%), linear-gradient(-45deg, #27235E 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #27235E 75%), linear-gradient(-45deg, transparent 75%, #27235E 75%)",
-                    backgroundSize: "20px 20px",
-                    backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0",
-                  }}
+                  style={PREVIEW_CHECKERBOARD_STYLE}
                 >
                   {item.preview_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -415,7 +416,7 @@ export function PresetsWorkspace() {
                       className="max-h-24 w-auto object-contain"
                     />
                   ) : (
-                    <div className="flex flex-col items-center gap-1.5 text-center text-[#C9C3E6]">
+                    <div className="flex flex-col items-center gap-1.5 text-center text-[var(--vk-color-muted)]">
                       <ImageIcon className="h-7 w-7" aria-hidden="true" />
                       <span className="text-[11px] font-semibold">
                         Pratinjau tidak tersedia
@@ -502,10 +503,25 @@ export function PresetsWorkspace() {
       <CelModal
         open={addOpen}
         title="Tambah Preset Watermark Baru"
-        description="Unggah logo PNG transparan, JPG, atau WebP maksimal 10 MB ke storage privat."
-        onClose={() => !modalBusy && setAddOpen(false)}
+        description="Pilih upload logo, buat tulisan, atau buat tanda tangan untuk disimpan ke akun."
+        onClose={() =>
+          !modalBusy &&
+          !sourceController.textModalOpen &&
+          !sourceController.signatureModalOpen &&
+          setAddOpen(false)
+        }
       >
         <form onSubmit={handleCreatePreset} className="grid gap-4">
+          {addModalError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border-2 border-[var(--vk-color-danger)] bg-[var(--vk-color-danger)]/10 p-3 text-xs font-semibold text-[var(--vk-color-danger)]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{addModalError}</span>
+            </div>
+          ) : null}
+
           <div className="grid gap-1.5">
             <label htmlFor="new-preset-name" className="text-xs font-bold">
               Nama Preset
@@ -515,27 +531,60 @@ export function PresetsWorkspace() {
               type="text"
               className="cel-input"
               placeholder="Misal: Logo Kira Studio"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
+              value={effectivePresetName}
+              onChange={(e) => {
+                setNameDirty(true);
+                setNewName(e.target.value);
+              }}
               maxLength={80}
               required
               disabled={modalBusy}
             />
           </div>
 
-          <div className="grid gap-1.5">
-            <label htmlFor="new-preset-file" className="text-xs font-bold">
-              File Logo Watermark (PNG, JPG, WebP maks 10 MB)
-            </label>
-            <input
-              id="new-preset-file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="cel-input py-2"
-              onChange={handleFilePick}
-              required
+          <div className="grid gap-2">
+            <span className="text-xs font-bold">
+              Sumber Watermark (Logo / Tulisan / Tanda Tangan)
+            </span>
+            <WatermarkSourceControls
+              controller={sourceController}
               disabled={modalBusy}
+              fileInputAriaLabel="Pilih file logo preset"
             />
+            {sourceController.watermarkPreview ? (
+              <div className="grid gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-2.5">
+                <div
+                  className="flex h-24 items-center justify-center overflow-hidden rounded-lg border-2 border-[var(--vk-color-border)] p-3"
+                  style={PREVIEW_CHECKERBOARD_STYLE}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={sourceController.watermarkPreview.url}
+                    alt={
+                      sourceController.watermarkPreview.name ??
+                      "Pratinjau watermark"
+                    }
+                    width={sourceController.watermarkPreview.width}
+                    height={sourceController.watermarkPreview.height}
+                    className="max-h-18 w-auto object-contain"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--vk-color-muted)]">
+                  <span className="truncate">
+                    {sourceController.watermarkPreview.name ??
+                      "Watermark siap disimpan"}
+                  </span>
+                  <span className="cel-mono shrink-0">
+                    {sourceController.watermarkPreview.width} x{" "}
+                    {sourceController.watermarkPreview.height} px
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-[var(--vk-color-muted)]">
+                Klik Pilih Watermark untuk Upload Foto / Logo, Buat Tulisan, atau Buat Tanda Tangan.
+              </p>
+            )}
           </div>
 
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-xs font-semibold">
@@ -647,6 +696,8 @@ export function PresetsWorkspace() {
           </div>
         </div>
       </CelModal>
+
+      <SakugaToast ref={toastRef} message="Preset tersimpan" />
     </div>
   );
 }

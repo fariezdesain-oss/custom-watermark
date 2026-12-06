@@ -90,6 +90,15 @@ describe("SettingsWorkspace (/settings) T-019", () => {
     render(<SettingsWorkspace initialSnapshot={INITIAL_SNAPSHOT} />);
 
     expect(screen.getByText("Rina Studio Foto")).toBeTruthy();
+    const managePresetBtn = screen
+      .getByText("Kelola Preset Watermark")
+      .closest("sakuga-button");
+    expect(managePresetBtn).not.toBeNull();
+    expect(managePresetBtn?.getAttribute("variant")).toBe("secondary");
+    expect(managePresetBtn?.className).toContain("sakuga-btn-compact");
+    fireEvent.click(managePresetBtn!);
+    expect(pushMock).toHaveBeenCalledWith("/presets");
+    pushMock.mockClear();
     expect(screen.queryByText(/Kuota Penyimpanan/i)).toBeNull();
     expect(screen.queryByText(/250 MB/i)).toBeNull();
     expect(screen.getByText("3 / 20 preset")).toBeTruthy();

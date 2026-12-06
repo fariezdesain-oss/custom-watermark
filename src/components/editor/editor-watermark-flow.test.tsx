@@ -14,12 +14,19 @@ import * as rasterizer from "@/core/watermark/rasterizer";
 import { ImageEditorWorkspace } from "./ImageEditorWorkspace";
 import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
 
+const pushMock = vi.fn();
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/editor",
+  useRouter: () => ({
+    push: pushMock,
+    refresh: vi.fn(),
+  }),
 }));
 
 describe("Image & Video Editor 3-in-1 Watermark Source integration (Task 7)", () => {
   beforeEach(() => {
+    pushMock.mockReset();
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -356,6 +363,57 @@ describe("Image & Video Editor 3-in-1 Watermark Source integration (Task 7)", ()
     expect(
       screen.getByRole("button", { name: "Tengah" }).getAttribute("aria-pressed"),
     ).toBe("true");
+  });
+
+  it("renders Buka Editor Video / Kembali ke Editor Gambar and Default Akun as compact secondary SakugaButton navigating cleanly", () => {
+    const { unmount } = render(<ImageEditorWorkspace />);
+
+    const videoNavBtn = screen
+      .getByText("Buka Editor Video")
+      .closest("sakuga-button");
+    const imgDefaultAccountBtn = screen
+      .getByText("Default Akun")
+      .closest("sakuga-button");
+
+    expect(videoNavBtn).not.toBeNull();
+    expect(videoNavBtn?.getAttribute("variant")).toBe("secondary");
+    expect(videoNavBtn?.className).toContain("sakuga-btn-compact");
+
+    expect(imgDefaultAccountBtn).not.toBeNull();
+    expect(imgDefaultAccountBtn?.getAttribute("variant")).toBe("secondary");
+    expect(imgDefaultAccountBtn?.className).toContain("sakuga-btn-compact");
+
+    fireEvent.click(videoNavBtn!);
+    expect(pushMock).toHaveBeenCalledWith("/editor/video");
+
+    fireEvent.click(imgDefaultAccountBtn!);
+    expect(pushMock).toHaveBeenCalledWith("/settings");
+
+    unmount();
+    pushMock.mockReset();
+
+    render(<VideoEditorWorkspace />);
+
+    const backToImageBtn = screen
+      .getByText("Kembali ke Editor Gambar")
+      .closest("sakuga-button");
+    const vidDefaultAccountBtn = screen
+      .getByText("Default Akun")
+      .closest("sakuga-button");
+
+    expect(backToImageBtn).not.toBeNull();
+    expect(backToImageBtn?.getAttribute("variant")).toBe("secondary");
+    expect(backToImageBtn?.className).toContain("sakuga-btn-compact");
+
+    expect(vidDefaultAccountBtn).not.toBeNull();
+    expect(vidDefaultAccountBtn?.getAttribute("variant")).toBe("secondary");
+    expect(vidDefaultAccountBtn?.className).toContain("sakuga-btn-compact");
+
+    fireEvent.click(backToImageBtn!);
+    expect(pushMock).toHaveBeenCalledWith("/editor");
+
+    fireEvent.click(vidDefaultAccountBtn!);
+    expect(pushMock).toHaveBeenCalledWith("/settings");
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -24,17 +25,26 @@ import {
   SakugaButton,
   type SakugaButtonHandle,
 } from "@/components/sakuga/SakugaButton";
+import { SakugaProgress } from "@/components/sakuga/SakugaProgress";
 import {
   DEFAULT_WATERMARK_CONFIG,
   validateSourceImageFile,
   type ExportImageFormat,
   type WatermarkConfig,
 } from "@/core/domain/watermark-config";
-import { renderWatermarkedImage } from "@/core/media/canvas-engine";
+import {
+  exportWatermarkedImageBatch,
+  type BatchDownloadMode,
+  type BatchExportProgress,
+} from "@/core/media/batch-export";
 import { readImageBlobDimensions } from "@/lib/media-dimensions";
 import { useStudioTheme } from "@/lib/theme";
 import { EditorPresetSection } from "./EditorPresetSection";
 import { ForensicVerifyModal } from "./ForensicVerifyModal";
+import {
+  ImageQueueStrip,
+  type QueuedSourceImage,
+} from "./ImageQueueStrip";
 import {
   InteractiveWatermarkStage,
   type StageMediaSource,
@@ -50,17 +60,23 @@ export interface ImageEditorWorkspaceProps {
   defaultOwnerTag?: string;
 }
 
+const DEFAULT_EMPTY_MESSAGE =
+  "Drop atau pilih 1 atau lebih gambar JPG, PNG, atau WebP hingga 100 MB per file untuk memulai kanvas.";
+
 function formatBytesMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function buildOutputFilename(originalName: string, format: ExportImageFormat): string {
-  const stem = originalName.replace(/\.[^.]+$/, "") || "watermark-studio";
-  return `${stem}-watermarked.${format}`;
+function createQueuedImageId(seq: number): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `img-${Date.now()}-${seq}`;
 }
 
 /**
  * Interactive Canvas API Image Watermark Editor rendered at `/editor`.
+ * Supports multi-image upload, shared watermark preview switching, and batch export/download.
  */
 export function ImageEditorWorkspace({
   initialConfig = DEFAULT_WATERMARK_CONFIG,
@@ -76,7 +92,9 @@ export function ImageEditorWorkspace({
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const exportLockRef = useRef(false);
   const mountedRef = useRef(true);
-  const mediaEpochRef = useRef(0);
+  const imageSeqRef = useRef(0);
+  const mediaUrlsRef = useRef<Set<string>>(new Set());
+  const sourceImagesRef = useRef<QueuedSourceImage[]>([]);
 
   const [config, setConfig] = useState<WatermarkConfig>(() => ({
     ...initialConfig,
@@ -84,24 +102,51 @@ export function ImageEditorWorkspace({
   }));
   const [zoomPercent, setZoomPercent] = useState(100);
   const [stickyFollow, setStickyFollow] = useState(true);
-  const [sourceFile, setSourceFile] = useState<File | null>(null);
-  const [mediaPreview, setMediaPreview] = useState<StageMediaSource | null>(null);
+  const [sourceImages, setSourceImages] = useState<QueuedSourceImage[]>([]);
+  const [activeImageId, setActiveImageId] = useState<string | null>(null);
+  const [downloadMode, setDownloadMode] =
+    useState<BatchDownloadMode>("individual");
+  const [exportProgress, setExportProgress] =
+    useState<BatchExportProgress | null>(null);
 
   const [statusState, setStatusState] = useState<
     "empty" | "ready" | "loading" | "success" | "error"
   >("empty");
   const [statusMessage, setStatusMessage] = useState<string>(
-    "Drop atau pilih gambar JPG, PNG, atau WebP hingga 100 MB untuk memulai kanvas.",
+    DEFAULT_EMPTY_MESSAGE,
   );
   const [exportInfo, setExportInfo] = useState<string | null>(null);
 
-  const mediaUrlRef = useRef<string | null>(null);
+  const activeImage = useMemo(() => {
+    if (sourceImages.length === 0) return null;
+    return (
+      sourceImages.find((item) => item.id === activeImageId) ??
+      sourceImages[0] ??
+      null
+    );
+  }, [sourceImages, activeImageId]);
+
+  const mediaPreview = useMemo<StageMediaSource | null>(() => {
+    if (!activeImage) return null;
+    return {
+      kind: "image",
+      url: activeImage.url,
+      width: activeImage.width,
+      height: activeImage.height,
+      filename: activeImage.filename,
+      sizeLabel: activeImage.sizeLabel,
+    };
+  }, [activeImage]);
 
   useEffect(() => {
     mountedRef.current = true;
+    const urls = mediaUrlsRef.current;
     return () => {
       mountedRef.current = false;
-      if (mediaUrlRef.current) URL.revokeObjectURL(mediaUrlRef.current);
+      for (const url of urls) {
+        URL.revokeObjectURL(url);
+      }
+      urls.clear();
     };
   }, []);
 
@@ -120,46 +165,79 @@ export function ImageEditorWorkspace({
     },
   });
 
-  const loadSourceImage = useCallback(async (file: File) => {
-    if (exportLockRef.current) return;
-    const check = validateSourceImageFile(file);
-    if (!check.valid) {
+  const loadSourceImages = useCallback(async (files: readonly File[]) => {
+    if (exportLockRef.current || files.length === 0) return;
+
+    const addedItems: QueuedSourceImage[] = [];
+    let skippedCount = 0;
+    let firstError: string | null = null;
+
+    for (const file of files) {
+      const check = validateSourceImageFile(file);
+      if (!check.valid) {
+        skippedCount += 1;
+        firstError ??= check.error ?? "File gambar tidak valid.";
+        continue;
+      }
+
+      try {
+        const dims = await readImageBlobDimensions(file);
+        if (!mountedRef.current) return;
+        const url = URL.createObjectURL(file);
+        mediaUrlsRef.current.add(url);
+        imageSeqRef.current += 1;
+        addedItems.push({
+          id: createQueuedImageId(imageSeqRef.current),
+          file,
+          url,
+          width: dims.width,
+          height: dims.height,
+          filename: file.name,
+          sizeLabel: formatBytesMb(file.size),
+        });
+      } catch {
+        if (!mountedRef.current) return;
+        skippedCount += 1;
+        firstError ??=
+          "Gambar gagal dibaca browser. Pastikan file tidak rusak.";
+      }
+    }
+
+    if (!mountedRef.current) return;
+
+    if (addedItems.length === 0) {
       setStatusState("error");
-      setStatusMessage(check.error ?? "File gambar tidak valid.");
+      setStatusMessage(firstError ?? "File gambar tidak valid.");
       return;
     }
 
-    const epoch = ++mediaEpochRef.current;
-    try {
-      const dims = await readImageBlobDimensions(file);
-      if (!mountedRef.current || epoch !== mediaEpochRef.current) return;
-      if (mediaUrlRef.current) URL.revokeObjectURL(mediaUrlRef.current);
-      const nextUrl = URL.createObjectURL(file);
-      mediaUrlRef.current = nextUrl;
+    const prev = sourceImagesRef.current;
+    const next = [...prev, ...addedItems];
+    sourceImagesRef.current = next;
+    setSourceImages(next);
+    setActiveImageId(addedItems[0]!.id);
+    setExportInfo(null);
 
-      setSourceFile(file);
-      setMediaPreview({
-        kind: "image",
-        url: nextUrl,
-        width: dims.width,
-        height: dims.height,
-        filename: file.name,
-        sizeLabel: formatBytesMb(file.size),
-      });
-      setStatusState("ready");
-      setStatusMessage("Media siap. Pasang atau pilih watermark custom Anda.");
-      setExportInfo(null);
-    } catch {
-      if (!mountedRef.current || epoch !== mediaEpochRef.current) return;
-      setStatusState("error");
-      setStatusMessage("Gambar gagal dibaca browser. Pastikan file tidak rusak.");
+    const skipNote =
+      skippedCount > 0
+        ? ` (${skippedCount} file dilewati: ${firstError ?? "tidak valid"}).`
+        : "";
+    setStatusState("ready");
+    if (next.length === 1) {
+      setStatusMessage(
+        `Media siap. Pasang atau pilih watermark custom Anda.${skipNote}`,
+      );
+    } else {
+      setStatusMessage(
+        `${addedItems.length} gambar ditambahkan (${next.length} foto dalam antrean). Klik thumbnail untuk pratinjau.${skipNote}`,
+      );
     }
   }, []);
 
   const handleSourceFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      void loadSourceImage(file);
+    const files = event.target.files ? Array.from(event.target.files) : [];
+    if (files.length > 0) {
+      void loadSourceImages(files);
     }
     event.target.value = "";
   };
@@ -167,54 +245,135 @@ export function ImageEditorWorkspace({
   const handleDropOnStage = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (isExporting) return;
-    const dropped = event.dataTransfer.files?.[0];
-    if (dropped) {
-      void loadSourceImage(dropped);
+    const dropped = event.dataTransfer.files
+      ? Array.from(event.dataTransfer.files)
+      : [];
+    if (dropped.length > 0) {
+      void loadSourceImages(dropped);
     }
   };
 
+  const handleRemoveImage = useCallback(
+    (id: string) => {
+      if (exportLockRef.current) return;
+      const prev = sourceImagesRef.current;
+      const idx = prev.findIndex((item) => item.id === id);
+      if (idx === -1) return;
+      const removed = prev[idx]!;
+      URL.revokeObjectURL(removed.url);
+      mediaUrlsRef.current.delete(removed.url);
+      const next = prev.filter((item) => item.id !== id);
+      sourceImagesRef.current = next;
+      setSourceImages(next);
+
+      if (next.length === 0) {
+        setActiveImageId(null);
+        setStatusState("empty");
+        setStatusMessage(DEFAULT_EMPTY_MESSAGE);
+        setExportInfo(null);
+      } else {
+        setActiveImageId((currentActive) => {
+          if (currentActive !== id) return currentActive;
+          return next[Math.min(idx, next.length - 1)]!.id;
+        });
+        setStatusState("ready");
+        setStatusMessage(
+          `${next.length} gambar tersisa dalam antrean dan siap diekspor.`,
+        );
+      }
+    },
+    [],
+  );
+
+  const handleClearAllImages = useCallback(() => {
+    if (exportLockRef.current) return;
+    for (const item of sourceImagesRef.current) {
+      URL.revokeObjectURL(item.url);
+      mediaUrlsRef.current.delete(item.url);
+    }
+    sourceImagesRef.current = [];
+    setSourceImages([]);
+    setActiveImageId(null);
+    setExportInfo(null);
+    setStatusState("empty");
+    setStatusMessage(DEFAULT_EMPTY_MESSAGE);
+  }, []);
+
   const handleExport = async () => {
     if (exportLockRef.current) return;
-    if (!sourceFile || !wm.watermarkBlob) {
+    if (sourceImages.length === 0 || !wm.watermarkBlob) {
       setStatusState("error");
       setStatusMessage(
-        "Pilih gambar sumber dan watermark terlebih dahulu sebelum mengekspor.",
+        "Pilih minimal 1 gambar sumber dan watermark terlebih dahulu sebelum mengekspor.",
       );
       return;
     }
 
+    const totalCount = sourceImages.length;
+    const effectiveMode: BatchDownloadMode =
+      totalCount > 1 ? downloadMode : "individual";
+
     exportLockRef.current = true;
     setIsExporting(true);
     setStatusState("loading");
+    setExportProgress({
+      current: 1,
+      total: totalCount,
+      currentFilename: sourceImages[0]!.filename,
+    });
     setStatusMessage(
-      "Merender gambar resolusi penuh dan thumbnail WebP secara lokal di browser...",
+      totalCount > 1
+        ? `Memproses 1/${totalCount} gambar (${sourceImages[0]!.filename}) secara lokal di browser...`
+        : "Merender gambar resolusi penuh secara lokal di browser...",
     );
 
     try {
-      const result = await renderWatermarkedImage(
-        sourceFile,
-        wm.watermarkBlob,
+      const summary = await exportWatermarkedImageBatch({
+        items: sourceImages.map((item) => ({ id: item.id, file: item.file })),
+        watermarkBlob: wm.watermarkBlob,
         config,
-      );
+        downloadMode: effectiveMode,
+        onProgress: (progress) => {
+          if (!mountedRef.current) return;
+          setExportProgress(progress);
+          if (progress.total > 1) {
+            setStatusMessage(
+              `Memproses ${progress.current}/${progress.total} gambar (${progress.currentFilename}) secara lokal di browser...`,
+            );
+          }
+        },
+      });
 
-      const downloadUrl = URL.createObjectURL(result.outputBlob);
-      const outName = buildOutputFilename(sourceFile.name, result.format);
-      const anchor = document.createElement("a");
-      anchor.href = downloadUrl;
-      anchor.download = outName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
-
+      if (!mountedRef.current) return;
       exportBtnRef.current?.done(1.8);
-      setExportInfo(outName);
 
-      setStatusState("success");
-      setStatusMessage(
-        `Export ${result.format.toUpperCase()} selesai (${result.width}x${result.height} px, ${formatBytesMb(result.outputBlob.size)}). File diunduh langsung dari browser.`,
-      );
+      const firstItem = summary.items[0];
+      const failureNote =
+        summary.failed.length > 0
+          ? ` ${summary.failed.length} gambar gagal diproses.`
+          : "";
+
+      if (summary.items.length === 1 && firstItem && !summary.zipFilename) {
+        setExportInfo(firstItem.outputName);
+        setStatusState("success");
+        setStatusMessage(
+          `Export ${summary.format.toUpperCase()} selesai (${firstItem.width}x${firstItem.height} px, ${formatBytesMb(firstItem.byteSize)}). File diunduh langsung dari browser.${failureNote}`,
+        );
+      } else if (summary.zipFilename) {
+        setExportInfo(summary.zipFilename);
+        setStatusState("success");
+        setStatusMessage(
+          `Export ${summary.items.length} gambar ${summary.format.toUpperCase()} selesai (${formatBytesMb(summary.totalBytes)}). Seluruh hasil dikemas dalam 1 file ZIP dan diunduh dari browser.${failureNote}`,
+        );
+      } else {
+        setExportInfo(`${summary.items.length} file ${summary.format.toUpperCase()}`);
+        setStatusState("success");
+        setStatusMessage(
+          `Export ${summary.items.length} gambar ${summary.format.toUpperCase()} selesai (${formatBytesMb(summary.totalBytes)}). Semua ${summary.items.length} file diunduh langsung dari browser.${failureNote}`,
+        );
+      }
     } catch (error) {
+      if (!mountedRef.current) return;
       setStatusState("error");
       setStatusMessage(
         error instanceof Error
@@ -223,7 +382,10 @@ export function ImageEditorWorkspace({
       );
     } finally {
       exportLockRef.current = false;
-      setIsExporting(false);
+      if (mountedRef.current) {
+        setIsExporting(false);
+        setExportProgress(null);
+      }
     }
   };
 
@@ -246,7 +408,8 @@ export function ImageEditorWorkspace({
             </ScrollWordHeading>
             <p className="mt-1 text-sm text-[var(--vk-color-muted)]">
               Proses 100% lokal di browser memakai Canvas API (maks 100 MB per
-              gambar). Geser dan ubah ukuran watermark langsung di kanvas.
+              gambar). Unggah satu atau banyak foto sekaligus, lalu geser dan
+              atur watermark langsung di kanvas.
             </p>
           </div>
 
@@ -295,6 +458,7 @@ export function ImageEditorWorkspace({
               onConfigCommit={setConfig}
               stickyFollow={stickyFollow}
               onStickyFollowChange={setStickyFollow}
+              emptyDescription="Pilih 1 atau banyak gambar JPG, PNG, atau WebP hingga 100 MB per file untuk memulai pratinjau kanvas."
               onPickMediaClick={() => {
                 if (!isExporting) {
                   sourceInputRef.current?.click();
@@ -302,11 +466,25 @@ export function ImageEditorWorkspace({
               }}
             />
 
+            <ImageQueueStrip
+              items={sourceImages}
+              activeId={activeImage?.id ?? null}
+              disabled={isExporting}
+              onSelect={setActiveImageId}
+              onRemove={handleRemoveImage}
+              onAddClick={() => {
+                if (!isExporting) {
+                  sourceInputRef.current?.click();
+                }
+              }}
+              onClearAll={handleClearAllImages}
+            />
+
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               {statusState === "empty" ? (
                 <div
                   data-state="empty"
-                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm sm:col-span-2"
                 >
                   <ImagePlus className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="min-w-0 break-words">
@@ -319,7 +497,7 @@ export function ImageEditorWorkspace({
                 <div
                   data-state="loading"
                   role="status"
-                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm"
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-3.5 text-sm sm:col-span-2"
                 >
                   <Loader2
                     className="mt-0.5 h-4 w-4 shrink-0 animate-spin"
@@ -381,13 +559,16 @@ export function ImageEditorWorkspace({
                   1. Media &amp; Watermark Custom
                 </h2>
                 <span className="cel-mono shrink-0 whitespace-nowrap text-[11px] text-[var(--vk-color-muted)] sm:text-xs">
-                  PNG / JPG / WebP
+                  {sourceImages.length > 0
+                    ? `${sourceImages.length} foto · PNG/JPG/WebP`
+                    : "PNG / JPG / WebP"}
                 </span>
               </div>
 
               <input
                 ref={sourceInputRef}
                 type="file"
+                multiple
                 accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
                 aria-label="Upload file gambar sumber"
@@ -402,7 +583,9 @@ export function ImageEditorWorkspace({
                   className="inline-flex min-h-11 w-full min-w-0 items-center justify-center gap-1 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface)] px-2 py-1.5 text-center text-[11px] font-extrabold leading-tight text-[var(--vk-color-text)] shadow-[3px_3px_0_var(--sk-soft)] transition-colors hover:bg-[var(--vk-color-surface-alt)] disabled:opacity-50 min-[390px]:text-xs sm:gap-1.5 sm:px-3"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Pilih Gambar</span>
+                  <span>
+                    {sourceImages.length > 0 ? "Tambah Gambar" : "Pilih Gambar"}
+                  </span>
                 </button>
                 <WatermarkSourceControls
                   controller={wm}
@@ -466,18 +649,78 @@ export function ImageEditorWorkspace({
                 </select>
               </div>
 
+              {sourceImages.length > 1 ? (
+                <div className="grid gap-1.5">
+                  <span className="text-xs font-bold">
+                    Mode Unduhan Batch ({sourceImages.length} foto)
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Mode unduhan batch"
+                    className="grid grid-cols-2 gap-2 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-surface-alt)] p-1"
+                  >
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      aria-pressed={downloadMode === "individual"}
+                      onClick={() => setDownloadMode("individual")}
+                      className={`min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold transition-colors ${
+                        downloadMode === "individual"
+                          ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_2px_0_#FF5FA8]"
+                          : "border-transparent bg-transparent text-[var(--vk-color-muted)] hover:text-[var(--vk-color-text)]"
+                      }`}
+                    >
+                      File Terpisah ({sourceImages.length})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      aria-pressed={downloadMode === "zip"}
+                      onClick={() => setDownloadMode("zip")}
+                      className={`min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold transition-colors ${
+                        downloadMode === "zip"
+                          ? "border-[var(--vk-color-border)] bg-[#1D1A4A] text-white shadow-[2px_2px_0_#FF5FA8]"
+                          : "border-transparent bg-transparent text-[var(--vk-color-muted)] hover:text-[var(--vk-color-text)]"
+                      }`}
+                    >
+                      1 Arsip ZIP
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-snug text-[var(--vk-color-muted)]">
+                    {downloadMode === "individual"
+                      ? `Semua ${sourceImages.length} foto akan diunduh satu per satu. Izinkan unduhan ganda jika diminta browser.`
+                      : `Semua ${sourceImages.length} foto dikemas menjadi 1 file .zip agar praktis diunduh sekaligus.`}
+                  </p>
+                </div>
+              ) : null}
+
+              {isExporting && exportProgress && exportProgress.total > 1 ? (
+                <SakugaProgress
+                  compact
+                  label={`Memproses ${exportProgress.current}/${exportProgress.total} foto`}
+                  value={exportProgress.current / exportProgress.total}
+                />
+              ) : null}
+
               <SakugaButton
                 ref={exportBtnRef}
                 variant="primary"
                 fullWidth
                 disabled={
-                  isExporting || statusState === "loading" || !sourceFile || !wm.watermarkBlob
+                  isExporting ||
+                  statusState === "loading" ||
+                  sourceImages.length === 0 ||
+                  !wm.watermarkBlob
                 }
                 onClick={handleExport}
               >
                 {isExporting
-                  ? "Merender Gambar..."
-                  : "Export & Download Gambar"}
+                  ? exportProgress && exportProgress.total > 1
+                    ? `Merender ${exportProgress.current}/${exportProgress.total} Gambar...`
+                    : "Merender Gambar..."
+                  : sourceImages.length > 1
+                    ? `Export & Download ${sourceImages.length} Gambar${downloadMode === "zip" ? " (ZIP)" : ""}`
+                    : "Export & Download Gambar"}
               </SakugaButton>
             </div>
           </CelMotionCard>

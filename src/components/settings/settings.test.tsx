@@ -206,4 +206,40 @@ describe("SettingsWorkspace (/settings) T-019", () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("menampilkan tombol Logout di samping Kelola Preset Watermark untuk mobile dan desktop serta memanggil logout lokal", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/auth/logout" && init?.method === "POST") {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response(JSON.stringify(INITIAL_SNAPSHOT), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SettingsWorkspace initialSnapshot={INITIAL_SNAPSHOT} />);
+
+    const managePresetBtn = screen
+      .getByText("Kelola Preset Watermark")
+      .closest("sakuga-button");
+    const logoutBtn = screen.getByRole("button", { name: /^Logout$/i });
+
+    expect(managePresetBtn).not.toBeNull();
+    expect(logoutBtn.className).not.toContain("sm:hidden");
+    expect(logoutBtn.className).not.toContain("hidden");
+    expect(logoutBtn.parentElement).toBe(managePresetBtn?.parentElement);
+
+    fireEvent.click(logoutBtn);
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, opts]) =>
+            String(u) === "/api/auth/logout" &&
+            String(opts?.body).includes('"scope":"local"'),
+        ),
+      ).toBe(true);
+      expect(pushMock).toHaveBeenCalledWith("/login");
+    });
+  });
 });

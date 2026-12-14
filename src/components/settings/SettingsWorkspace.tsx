@@ -282,13 +282,24 @@ export function SettingsWorkspace({
             </p>
           </div>
 
-          <SakugaButton
-            variant="secondary"
-            compact
-            onClick={() => router.push("/presets")}
-          >
-            Kelola Preset Watermark
-          </SakugaButton>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <SakugaButton
+              variant="secondary"
+              compact
+              onClick={() => router.push("/presets")}
+            >
+              Kelola Preset Watermark
+            </SakugaButton>
+            <button
+              type="button"
+              disabled={loggingOut !== null}
+              onClick={() => void handleLogout("local")}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--vk-color-border)] bg-[var(--vk-color-danger-bg)] px-3.5 text-xs font-extrabold text-[var(--vk-color-danger-contrast)] shadow-[3px_3px_0_var(--sk-soft)] transition-opacity hover:opacity-95 disabled:opacity-50"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{loggingOut === "local" ? "Keluar..." : "Logout"}</span>
+            </button>
+          </div>
         </div>
 
         {loading ? (
